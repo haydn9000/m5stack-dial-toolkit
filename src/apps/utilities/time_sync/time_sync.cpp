@@ -76,10 +76,23 @@ namespace TIME_SYNC
 
     static void _radio_off()
     {
-        /* One clean shutdown: disconnect(true) already switches the mode off,
-         * and a second WIFI_OFF on top logs "timeout when WiFi un-init". */
         if (WiFi.getMode() == WIFI_OFF) return;
-        WiFi.disconnect(false);
+
+        /* Let the disconnect finish before stopping the driver. Leaving the
+         * network makes lwIP take the interface down on its own task (tiT),
+         * which sends a DHCP RELEASE through the WiFi driver. Switching to
+         * WIFI_OFF straight away tears the driver down while that packet is
+         * in flight -> LoadProhibited in ieee80211_output_do, and the dial
+         * rebooted to the launcher every few syncs (reproduced with
+         * back-to-back ~sync cycles; core dump backtrace via dhcp_stop). */
+        if (WiFi.isConnected())
+        {
+            WiFi.disconnect(false);
+            uint32_t t0 = millis();
+            while (WiFi.isConnected() && millis() - t0 < 2000)
+                vTaskDelay(pdMS_TO_TICKS(20));
+            vTaskDelay(pdMS_TO_TICKS(300));   // netif down + DHCP release run after the event
+        }
         WiFi.mode(WIFI_OFF);
     }
 

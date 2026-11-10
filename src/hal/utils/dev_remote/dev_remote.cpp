@@ -65,6 +65,8 @@ namespace DEV_REMOTE
             TIME_SYNC::saveCredentials(ssid, pass, nullptr);
             TIME_SYNC::requestSync();
         }
+        else if (strncmp(cmd, "sync", 4) == 0)
+            TIME_SYNC::requestSync();   // "~sync" — sync now with the saved network
         else if (strncmp(cmd, "ble", 3) == 0)
         {
             bool init = NimBLEDevice::getInitialized();
@@ -75,6 +77,17 @@ namespace DEV_REMOTE
                           init ? NimBLEDevice::getAddress().toString().c_str() : "-",
                           srv != nullptr, srv ? (int)srv->getConnectedCount() : -1,
                           adv ? (int)adv->isAdvertising() : -1);
+        }
+        else if (strncmp(cmd, "boot", 4) == 0)
+        {
+            /* Why the chip last reset + how long it has been up, and the
+             * time-sync task's state and spare stack (bytes). */
+            TaskHandle_t ts = xTaskGetHandle("time_sync");
+            Serial.printf("~BOOT reason=%d uptime_s=%lu sync_state=%d creds=%d since_sync=%ld err=\"%s\" ts_stack_free=%u\n",
+                          (int)esp_reset_reason(), (unsigned long)(millis() / 1000),
+                          (int)TIME_SYNC::state(), (int)TIME_SYNC::hasCredentials(),
+                          (long)TIME_SYNC::secondsSinceSync(), TIME_SYNC::lastError(),
+                          ts ? (unsigned)uxTaskGetStackHighWaterMark(ts) : 0u);
         }
         else if (strncmp(cmd, "mem", 3) == 0)
             Serial.printf("~MEM free=%u largest=%u min=%u\n",

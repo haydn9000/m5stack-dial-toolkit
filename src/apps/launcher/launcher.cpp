@@ -403,6 +403,11 @@ void Launcher::onCreate()
     
     _launcher_init();
     _data.menu->getSelector()->reset(millis());
+
+    /* Boot straight into the watch face (index 0): the dial is mostly used
+     * as a clock, so any restart — power blip, deep-sleep wake, crash —
+     * lands back on the time. Holding the button there exits to here. */
+    _app_open_callback(0);
 }
 
 

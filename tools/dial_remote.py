@@ -79,7 +79,7 @@ def main():
                     except TimeoutError:
                         if attempt == 2:
                             raise
-            elif parts[0] in ("mem", "ble"):
+            elif parts[0] in ("mem", "ble", "boot"):
                 ser.reset_input_buffer()
                 ser.write(("~" + parts[0] + "\n").encode())
                 deadline = time.time() + 3

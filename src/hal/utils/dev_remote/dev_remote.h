@@ -10,7 +10,9 @@
  *          ~turn N      -> moves the encoder N detents (negative = CCW)
  *          ~press MS    -> holds the encoder button down for MS milliseconds
  *          ~wifi SSID [PASS] -> save TIME_SYNC credentials and sync now ("-" = forget)
+ *          ~sync        -> TIME_SYNC sync now with the saved network
  *          ~ble         -> replies "~BLE init=.. conns=.. adv=.." (NimBLE state)
+ *          ~boot        -> replies "~BOOT reason=.. uptime_s=.. sync_state=.." (reset reason, TIME_SYNC)
  *          ~mem         -> replies "~MEM free=.. largest=.. min=.." (internal heap)
  *
  *        Polled from Button::read(), which every app calls each frame.
