@@ -13,7 +13,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 **On the dial**
 
 - **Watch face**: the home screen. A radar second-sweep with a phosphor trail circles the rim, `HH:MM` sits in the centre, and a turn flips to a date layer. Boots straight into it.
-- **BLE volume**: a Bluetooth HID knob for your computer's master volume. Turn to adjust, press to mute.
+- **Volume knob**: turn to adjust your computer's output volume, press to mute. On USB with the agent running it shows the computer's real level and sets it exactly, in sync with changes made on the computer. Without the agent it works as a Bluetooth HID knob.
 - **Timer, stopwatch, pomodoro**: a countdown with a loud resonant alarm, a centisecond stopwatch, and focus/break cycles with session dots.
 - **Brightness**: 0–100 %, remembered across reboots.
 - **Internet time**: keeps the clock right over Wi-Fi (NTP), set up from your phone with a QR code. Shows how far the clock had drifted.
@@ -23,6 +23,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 
 - **Claude usage**: your Claude Code session (5 h) and weekly (7 d) rate-limit usage with reset countdowns, read from the same login Claude Code uses.
 - **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple GPUs via IOKit, Windows CPU temperature via LibreHardwareMonitor).
+- **Volume sync**: the agent reports the computer's output volume and mute state to the dial and applies the levels the dial asks for, so the knob and the computer never drift (macOS via CoreAudio/AppleScript, Windows via pycaw, Linux via PulseAudio/PipeWire `pactl`).
 
 The agent starts at login, finds the dial on USB by itself, reconnects when you unplug and replug it, and falls back to Bluetooth LE when there is no cable. Open an app on the dial and the data is already there.
 
@@ -44,7 +45,7 @@ Captured from the device's frame buffer with `tools/dial_remote.py`.
 
 | Volume | Brightness | More menu |
 |:---:|:---:|:---:|
-| <img src="img/screens/volume.png" alt="BLE volume controller" width="200"> | <img src="img/screens/brightness.png" alt="Brightness control" width="200"> | <img src="img/screens/more-menu.png" alt="More menu list" width="200"> |
+| <img src="img/screens/volume.png" alt="Volume knob in sync with the computer over USB" width="200"> | <img src="img/screens/brightness.png" alt="Brightness control" width="200"> | <img src="img/screens/more-menu.png" alt="More menu list" width="200"> |
 
 | Internet time | Wi-Fi setup | Offline marker |
 |:---:|:---:|:---:|
@@ -71,7 +72,7 @@ dial-agent install
 
 That's it. The agent is now running and will come back at every login. Open **Claude** or **PC stats** on the dial and the figures appear.
 
-To pair the **volume knob**, open the Volume app on the dial and connect to `M5Dial Volume` from your computer's Bluetooth settings.
+The **volume knob** needs nothing extra while the agent is running on USB: open Volume on the dial and it shows "USB  in sync". Away from the cable, pair it as a Bluetooth keyboard instead: open the Volume app and connect to `M5Dial Volume` from your computer's Bluetooth settings.
 
 ## The agent
 
@@ -85,6 +86,8 @@ To pair the **volume knob**, open the Volume app on the dial and connect to `M5D
 | `dial-agent run` | Run in the foreground with logs (`-v` for debug). Ctrl-C stops it. |
 | `dial-agent config` | Print the config file and its path. |
 | `dial-agent pause` / `resume` | Release the dial's serial port (for flashing or `dial_remote.py`) and take it back. |
+
+The link is two-way: the dial sends `{"setvol":N}` and `{"setmute":0|1}` back over the same serial port and the agent applies them, replying with the level the OS actually ended up at.
 
 ### How it finds the dial
 
@@ -111,6 +114,10 @@ interval = 60      # seconds between API polls
 [sysstats]
 enabled = true
 interval = 2       # seconds between samples
+
+[volume]
+enabled = true
+interval = 1       # seconds between checks for changes made on the computer
 ```
 
 Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial-agent run`). The log lives next to the config as `agent.log`.
@@ -118,6 +125,7 @@ Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial
 ### Data sources
 
 - **Claude usage** reads the rate-limit headers the Anthropic API returns to Claude Code's own OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item Claude Code stores). Sign in to Claude Code once and it works; the poll is a one-token request every 60 s.
+- **Volume** reads and sets the default output device: `osascript` on macOS, `pycaw` on Windows, `pactl` on Linux. Changes are reported when they happen and every 5 s as a heartbeat; the Volume app treats a feed older than 12 s as "no agent" and falls back to Bluetooth HID.
 - **PC stats** uses `psutil` for CPU and RAM. GPU load and temperature come from NVML on NVIDIA cards and from IOKit on Apple silicon (load only). CPU temperature comes from Linux sensors directly; on Windows it needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its WMI provider enabled, otherwise the dial just omits it.
 
 ### Troubleshooting
@@ -125,6 +133,7 @@ Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial
 - **"Waiting for data" on the dial**: run `dial-agent status`. `link: searching` means no port with Espressif's vendor id was found: check the cable carries data, and on Windows that the USB serial driver installed. `claude … error: …` means the API poll failed; the message says why (no login, token rejected, no network).
 - **Flashing fails with "port busy"**: `dial-agent pause`, flash, `dial-agent resume`. (`tools/dial_remote.py` pauses and resumes the agent by itself.)
 - **BLE never connects**: the dial only advertises for the agent while Claude Usage or PC Stats is open, and not while the Volume app is open, which uses the same radio as a keyboard.
+- **Volume says "Waiting for computer" on USB**: `dial-agent status` should list a `volume` source; on Linux it needs `pactl`, on Windows `pycaw` (installed with the agent). Over BLE the volume is one-way (HID keys), so the number on the dial is an estimate there.
 - **Windows shows a console window at login**: the Startup item runs the agent hidden through a `.vbs` wrapper; if you installed the agent with something other than `uv tool install`, check that `dial-agent` resolves on `PATH` from a fresh shell.
 
 ## Keeping time
@@ -182,7 +191,7 @@ The firmware is built with the espressif32 **6.x** platform (Arduino core 2.0.x)
 uv run python tools/dial_remote.py /dev/cu.usbmodem1234 "turn 1" "press 100" "shot out.png"
 ```
 
-`turn N` moves the encoder, `press MS` holds the button (1000 = long press), `shot FILE` saves the frame buffer as a round PNG, `mem` / `ble` / `boot` report heap, Bluetooth and boot state. It pauses a running `dial-agent` for the duration and resumes it afterwards.
+`turn N` moves the encoder, `press MS` holds the button (1000 = long press), `shot FILE` saves the frame buffer as a round PNG, `listen SECS` prints what the dial sends back, `mem` / `ble` / `boot` report heap, Bluetooth and boot state. It pauses a running `dial-agent` for the duration and resumes it afterwards.
 
 ### Project structure
 
@@ -213,7 +222,15 @@ One JSON object per line, newline-terminated, written to the dial's USB serial p
 ```json
 {"cpu":42,"ct":58,"ram":68,"rb":"8.2/16GB","gpu":15,"gt":61,"gn":"NVIDIA GeForce RTX 4070","ok":true}
 {"s":45,"sr":142,"w":67,"wr":2580,"st":"allowed","srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)","ok":true}
+{"vol":44,"mute":0}                 host output volume (on change + every 5 s)
 {"hello":1}                         → dial replies {"id":"m5dial","fw":"Dec  7 2026"}
+```
+
+Dial to host, same port:
+
+```json
+{"setvol":46}
+{"setmute":1}
 ```
 
 Anything that speaks this can feed the dial; the agent is just the batteries-included way.

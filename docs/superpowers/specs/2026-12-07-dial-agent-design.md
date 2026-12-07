@@ -141,6 +141,23 @@ apps used, `tools/claude_sender.py`, `tools/sysstat_sender.py`, and the
 PlatformIO placeholder `include/` and `test/` folders. The More menu keeps
 Set Time, Internet Time, Deep Sleep and Power Off.
 
+### Volume sync (added the same day)
+
+The Volume app's number drifted from the computer's because BLE HID is
+one-way: the host never reports its level, moves in sixteenths per key on
+macOS rather than the dial's 2 % steps, and changes made on the computer
+are invisible. Chosen fix (over "report only" and "HID only"): the agent
+reports the host's output volume and mute state over the USB link
+(`{"vol":44,"mute":0}` on change and every 5 s), and the dial sets the
+volume through the agent (`{"setvol":N}`, `{"setmute":0|1}` back over the
+same serial port) while that feed is fresh, falling back to HID keys
+otherwise. Backends: osascript (macOS), pycaw (Windows), pactl (Linux).
+The agent coalesces queued levels (last wins), replies with the level the
+OS actually took, and discards a read that started before a set so a
+stale report never overtakes the reply. The dial ignores host reports that
+disagree with it for 300 ms after a command for the same reason. BLE stays
+one-way: no commands over GATT.
+
 ## Left to the builder
 
 - Exact layout of the "offline" marker on each app (it must not cover the

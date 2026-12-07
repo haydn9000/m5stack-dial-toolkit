@@ -23,6 +23,9 @@ namespace PC_LINK
     PcStatsData     pcStats;
     uint16_t        pcStatsVersion = 0;
     uint32_t        pcStatsAtMs = 0;
+    HostVolumeData  hostVolume;
+    uint16_t        hostVolumeVersion = 0;
+    uint32_t        hostVolumeAtMs = 0;
 
     bool fresh(uint32_t atMs, uint32_t maxAgeMs)
     {
@@ -151,9 +154,27 @@ namespace PC_LINK
         return true;
     }
 
+    static bool parseHostVolumeJson(const char* json)
+    {
+        const char* p = strstr(json, "\"vol\":");
+        if (!p) return false;
+        int pct = atoi(p + 6);
+        if (pct < 0) pct = 0;
+        if (pct > 100) pct = 100;
+        hostVolume.pct = pct;
+        p = strstr(json, "\"mute\":");
+        hostVolume.mute = p ? (atoi(p + 7) != 0) : false;
+        hostVolume.valid = true;
+        hostVolumeVersion++;
+        hostVolumeAtMs = millis();
+        return true;
+    }
+
     static void dispatch(const char* line)
     {
-        if (strstr(line, "\"hello\""))
+        if (strstr(line, "\"vol\":"))
+            parseHostVolumeJson(line);
+        else if (strstr(line, "\"hello\""))
         {
             /* dial-agent probes every Espressif serial port with this; the
              * reply tells it which one is the dial (and what it runs). */
@@ -290,6 +311,16 @@ namespace PC_LINK
     {
         checkSerial();
         checkBLE();
+    }
+
+    bool hostLinked()
+    {
+        return hostVolume.valid && fresh(hostVolumeAtMs, HOST_LINK_MS);
+    }
+
+    void sendLine(const char* json)
+    {
+        Serial.println(json);
     }
 
     const char* bleAddress()

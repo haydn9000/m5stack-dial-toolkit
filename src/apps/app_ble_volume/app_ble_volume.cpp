@@ -1,11 +1,10 @@
 /**
  * @file app_ble_volume.cpp
- * @brief BLE HID volume controller — rotary encoder controls system volume on
- *        any paired computer or phone via standard BLE media keys.
+ * @brief Volume knob. See app_ble_volume.h for the two modes.
  *
- *        Encoder CW  → KEY_MEDIA_VOLUME_UP
- *        Encoder CCW → KEY_MEDIA_VOLUME_DOWN
- *        Button      → KEY_MEDIA_MUTE (toggle)
+ *        USB (dial-agent):  turn → {"setvol":N}, press → {"setmute":0|1}
+ *        BLE HID fallback:  CW → KEY_MEDIA_VOLUME_UP, CCW → KEY_MEDIA_VOLUME_DOWN,
+ *                           press → KEY_MEDIA_MUTE
  */
 #include "app_ble_volume.h"
 #include "../common_define.h"
@@ -60,8 +59,13 @@ static int  _saved_volume = 50;
 static bool _saved_muted  = false;
 static bool _has_saved    = false;
 
-/* Most OSes (incl. Windows) move system volume by 2% per media-key press */
+/* Most OSes (incl. Windows) move system volume by 2% per media-key press;
+ * over USB the agent sets the exact level, so the same step applies. */
 static const int VOLUME_STEP = 2;
+
+/* After we send a command, ignore host reports that disagree with us for
+ * this long: they were in flight before the command landed. */
+static const uint32_t CMD_SETTLE_MS = 300;
 
 
 using namespace MOONCAKE::USER_APP;
@@ -82,6 +86,36 @@ void BLE_Volume::_ble_init()
     }
     if (!_host_connected())
         _advertise_as_keyboard();
+}
+
+
+/* USB mode: take the level the agent reported. */
+void BLE_Volume::_adopt_host_volume()
+{
+    _seen_host_version = PC_LINK::hostVolumeVersion;
+    int  pct  = PC_LINK::hostVolume.pct;
+    bool mute = PC_LINK::hostVolume.mute;
+    if (millis() - _last_cmd_ms < CMD_SETTLE_MS && (pct != _data.volume || mute != _data.muted))
+        return;   // stale report from before our last command
+    _data.volume = pct;
+    _data.muted  = mute;
+    _saved_volume = _data.volume;
+    _saved_muted  = _data.muted;
+    _has_saved    = true;
+}
+
+void BLE_Volume::_send_volume(int pct)
+{
+    char buf[24];
+    snprintf(buf, sizeof(buf), "{\"setvol\":%d}", pct);
+    PC_LINK::sendLine(buf);
+    _last_cmd_ms = millis();
+}
+
+void BLE_Volume::_send_mute(bool muted)
+{
+    PC_LINK::sendLine(muted ? "{\"setmute\":1}" : "{\"setmute\":0}");
+    _last_cmd_ms = millis();
 }
 
 
@@ -132,13 +166,28 @@ void BLE_Volume::onCreate()
     /* Sync our raw-count baseline so the first turn measures from here */
     _last_raw = _data.hal->encoder.getCount();
 
+    /* dial-agent on USB? Its latest report is already in PC_LINK. */
+    _was_usb = PC_LINK::hostLinked();
+    if (_was_usb)
+        _adopt_host_volume();
+
     /* Draw initial page */
-    _gui.renderPage(_host_connected(), _data.volume, _data.muted);
+    _gui.renderPage(_was_usb ? 2 : (_host_connected() ? 1 : 0), _data.volume, _data.muted);
 }
 
 
 void BLE_Volume::onRunning()
 {
+    /* --- USB mode: follow the computer's real level --- */
+    bool usb = PC_LINK::hostLinked();
+    if (usb && PC_LINK::hostVolumeVersion != _seen_host_version)
+        _adopt_host_volume();
+    if (usb != _was_usb)
+    {
+        _was_usb = usb;
+        _data.page_update_time_count = 0;   // redraw the status chip now
+    }
+
     /* --- Encoder: volume up / down ---
      * Read the raw quadrature count directly and only act on whole detents
      * (2 counts each on this half-quad encoder). This avoids the half-step
@@ -153,7 +202,26 @@ void BLE_Volume::onRunning()
         bool up      = detents > 0;                  /* raw increase = volume up */
         int  clicks  = up ? detents : -detents;      /* magnitude */
 
-        if (_data.muted)
+        if (usb)
+        {
+            /* Exact level through the agent. Turning up while muted unmutes
+             * first (like the HID path), turning down while muted just lowers
+             * the stored level. */
+            int target = _data.volume + detents * VOLUME_STEP;
+            if (target < 0)   target = 0;
+            if (target > 100) target = 100;
+            if (_data.muted && up)
+            {
+                _data.muted = false;
+                _send_mute(false);
+            }
+            if (target != _data.volume)
+            {
+                _data.volume = target;
+                _send_volume(target);
+            }
+        }
+        else if (_data.muted)
         {
             /* While muted: turning UP un-mutes; turning DOWN lowers the level
              * but stays muted. */
@@ -274,19 +342,21 @@ void BLE_Volume::onRunning()
         }
 
         /* Short press: mute toggle */
-        if (_host_connected())
+        _data.muted = !_data.muted;
+        if (usb)
+            _send_mute(_data.muted);
+        else if (_host_connected())
         {
             bleKeyboard.press(KEY_MEDIA_MUTE);
             bleKeyboard.release(KEY_MEDIA_MUTE);
         }
-        _data.muted = !_data.muted;
 
         /* Persist mute state */
         _saved_muted = _data.muted;
         _has_saved   = true;
 
         /* Immediate GUI update on button press */
-        _gui.renderPage(_host_connected(), _data.volume, _data.muted);
+        _gui.renderPage(usb ? 2 : (_host_connected() ? 1 : 0), _data.volume, _data.muted);
         _data.page_update_time_count = millis();
     }
 
@@ -310,7 +380,7 @@ void BLE_Volume::onRunning()
     /* --- Throttled GUI refresh --- */
     if ((millis() - _data.page_update_time_count) > _data.page_update_interval)
     {
-        _gui.renderPage(_host_connected(), _data.volume, _data.muted);
+        _gui.renderPage(usb ? 2 : (_host_connected() ? 1 : 0), _data.volume, _data.muted);
         _data.page_update_time_count = millis();
     }
 }

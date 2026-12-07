@@ -85,10 +85,13 @@ def run_source(source: Source, mailbox: Mailbox, stop: threading.Event,
 def build_sources(config: Config) -> list[Source]:
     from .claude import ClaudeUsage
     from .sysstats import SysStats
+    from .volume import HostVolume
 
     sources: list[Source] = []
     if config.sysstats.enabled:
         sources.append(SysStats(config.sysstats.interval))
     if config.claude.enabled:
         sources.append(ClaudeUsage(config.claude.interval))
+    if config.volume.enabled:
+        sources.append(HostVolume(config.volume.interval))
     return sources
