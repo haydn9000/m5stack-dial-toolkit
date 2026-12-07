@@ -2,8 +2,9 @@
  * @file app_claude_usage.h
  * @brief Claude Usage — session (5h) utilization as the big number + outer
  *        pip ring, weekly (7d) as a labelled bar underneath, each with a
- *        "resets in …" countdown. Fed by PC_LINK over BLE/USB serial.
- *        Ported from the wiodeck project's claudeUsage.cpp.
+ *        "resets in …" countdown. Fed by dial-agent through PC_LINK. The
+ *        last reading stays on screen; the header turns into an "offline"
+ *        age once the feed is older than STALE_MS.
  *
  *  Controls
  *   - Long press : exit to menu
@@ -23,8 +24,8 @@ namespace MOONCAKE
                 HAL::HAL* hal = nullptr;
 
                 uint16_t drawn_version = 0;
-                bool     drawn_valid   = false;
-                uint32_t last_data_ms  = 0;
+                bool     drawn_fresh   = false;
+                uint32_t drawn_ms      = 0;
             };
         }
 

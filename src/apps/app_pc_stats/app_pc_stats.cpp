@@ -17,6 +17,9 @@ using namespace MOONCAKE::USER_APP;
 static const int ROW_X0 = 42, ROW_X1 = 198;          // usable width at the rows' heights
 static const int ROW_Y[3] = {60, 112, 164};
 
+/* dial-agent samples every 2s; 6s = three missed samples. */
+static const uint32_t STALE_MS = 6000;
+
 /* Blocking button read: 0 = none, 1 = short press, 2 = long press (>700ms). */
 static int _read_button(HAL::HAL* hal)
 {
@@ -116,8 +119,8 @@ static void _draw_no_data_panel(LGFX_Sprite* c)
 
     c->drawFastHLine(60, 146, 120, CYBER::blend(CYBER::CYAN, CYBER::BG, 0.35f));
 
-    CYBER::text(c, "BLE  M5DIAL-001", 120, 162, &fonts::Font2, CYBER::SLATE);
-    CYBER::text(c, "or USB: sysstat_sender.py", 120, 180, &fonts::Font2, CYBER::SLATE);
+    CYBER::text(c, "Run dial-agent on your PC", 120, 162, &fonts::Font2, CYBER::SLATE);
+    CYBER::text(c, "USB or BLE  M5DIAL-001", 120, 180, &fonts::Font2, CYBER::SLATE);
     CYBER::text(c, PC_LINK::bleAddress(), 120, 198, &fonts::Font0, CYBER::DIMTEXT);
 }
 
@@ -135,7 +138,17 @@ void PcStats::_render()
         return;
     }
 
-    CYBER::text(c, "PC stats", 120, 30, CYBER::FONT_LABEL(), CYBER::blend(CYBER::CYAN, CYBER::WHITE, 0.75f));
+    if (PC_LINK::fresh(PC_LINK::pcStatsAtMs, STALE_MS))
+        CYBER::text(c, "PC stats", 120, 30, CYBER::FONT_LABEL(), CYBER::blend(CYBER::CYAN, CYBER::WHITE, 0.75f));
+    else
+    {
+        /* Feed stopped: keep the last figures, say how old they are. */
+        char hdr[24];
+        uint32_t age = PC_LINK::ageSeconds(PC_LINK::pcStatsAtMs);
+        if (age < 60) snprintf(hdr, sizeof(hdr), "Offline %lus", (unsigned long)age);
+        else          snprintf(hdr, sizeof(hdr), "Offline %lum", (unsigned long)(age / 60));
+        CYBER::text(c, hdr, 120, 30, CYBER::FONT_LABEL(), CYBER::SLATE);
+    }
 
     _draw_row(c, ROW_Y[0], "CPU", s.cpu_pct, CYBER::CYAN,    s.cpu_temp, nullptr);
     _draw_row(c, ROW_Y[1], "RAM", s.ram_pct, CYBER::GREEN,   -1,         s.ram_str);
@@ -158,38 +171,28 @@ void PcStats::onCreate()
 {
     _log("onCreate");
 
-    PC_LINK::pcStats.valid = false;
-    PC_LINK::pcStatsVersion++;
-
     PC_LINK::setActive(true);
 
+    /* The frame hook has kept PC_LINK current while other apps were open,
+     * so the first frame already shows the latest sample. */
     _data.drawn_version = PC_LINK::pcStatsVersion;
-    _data.drawn_valid   = false;
-    _data.last_data_ms  = 0;
+    _data.drawn_fresh   = PC_LINK::fresh(PC_LINK::pcStatsAtMs, STALE_MS);
+    _data.drawn_ms      = millis();
 
     _render();
 }
 
 void PcStats::onRunning()
 {
-    PC_LINK::poll();
-
-    if (PC_LINK::pcStats.valid && PC_LINK::pcStatsVersion != _data.drawn_version)
-        _data.last_data_ms = millis();
-
-    /* Staleness: revert to the no-data panel if the stream stops for >6s
-     * (sysstat_sender.py polls every 2s, so 6s = 3 missed packets). */
-    if (PC_LINK::pcStats.valid && _data.last_data_ms &&
-        millis() - _data.last_data_ms > 6000)
-    {
-        PC_LINK::pcStats.valid = false;
-        PC_LINK::pcStatsVersion++;
-    }
-
-    if (PC_LINK::pcStatsVersion != _data.drawn_version)
+    /* Redraw on new data, when freshness flips, and once a second while
+     * offline so the age in the title keeps counting. */
+    bool fresh = PC_LINK::fresh(PC_LINK::pcStatsAtMs, STALE_MS);
+    if (PC_LINK::pcStatsVersion != _data.drawn_version || fresh != _data.drawn_fresh ||
+        (!fresh && PC_LINK::pcStats.valid && millis() - _data.drawn_ms > 1000))
     {
         _data.drawn_version = PC_LINK::pcStatsVersion;
-        _data.drawn_valid   = PC_LINK::pcStats.valid;
+        _data.drawn_fresh   = fresh;
+        _data.drawn_ms      = millis();
         _render();
     }
 

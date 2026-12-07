@@ -1,0 +1,95 @@
+"""Configuration file: where it lives, its defaults, and how it is loaded."""
+from __future__ import annotations
+
+import os
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+APP_NAME = "dial-agent"
+
+DEFAULT_CONFIG = """\
+# dial-agent configuration. Every key is optional; missing keys use the
+# defaults shown here. Restart the agent after editing.
+
+# Serial port of the dial, or "auto" to find it by its USB id.
+port = "auto"
+
+# Fall back to Bluetooth LE when no dial is found on USB.
+ble = true
+
+[claude]
+# Claude Code rate-limit usage (session + weekly) from the Anthropic API.
+enabled = true
+interval = 60      # seconds between polls
+
+[sysstats]
+# CPU / RAM / GPU load and temperatures.
+enabled = true
+interval = 2       # seconds between samples
+"""
+
+
+def config_dir() -> Path:
+    """Per-user directory holding config.toml, state.json and the log."""
+    override = os.environ.get("DIAL_AGENT_HOME")
+    if override:
+        return Path(override)
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    return base / APP_NAME
+
+
+def config_path() -> Path:
+    return config_dir() / "config.toml"
+
+
+@dataclass
+class SourceConfig:
+    enabled: bool = True
+    interval: float = 60.0
+
+    @classmethod
+    def from_dict(cls, d: dict, default_interval: float) -> "SourceConfig":
+        return cls(
+            enabled=bool(d.get("enabled", True)),
+            interval=float(d.get("interval", default_interval)),
+        )
+
+
+@dataclass
+class Config:
+    port: str = "auto"
+    ble: bool = True
+    claude: SourceConfig = field(default_factory=lambda: SourceConfig(True, 60.0))
+    sysstats: SourceConfig = field(default_factory=lambda: SourceConfig(True, 2.0))
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Config":
+        return cls(
+            port=str(d.get("port", "auto")) or "auto",
+            ble=bool(d.get("ble", True)),
+            claude=SourceConfig.from_dict(d.get("claude", {}), 60.0),
+            sysstats=SourceConfig.from_dict(d.get("sysstats", {}), 2.0),
+        )
+
+    @classmethod
+    def from_toml(cls, text: str) -> "Config":
+        return cls.from_dict(tomllib.loads(text))
+
+
+def ensure_config_file(path: Path | None = None) -> Path:
+    """Write the default config if none exists yet; return its path."""
+    path = path or config_path()
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(DEFAULT_CONFIG, encoding="utf-8")
+    return path
+
+
+def load_config(path: Path | None = None) -> Config:
+    path = ensure_config_file(path)
+    return Config.from_toml(path.read_text(encoding="utf-8"))

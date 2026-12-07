@@ -1,9 +1,10 @@
 /**
  * @file pc_link.h
- * @brief Shared BLE + USB-serial data channel for the Claude Usage and PC
- *        Stats apps. Ported from the wiodeck project's claudeUsage.cpp /
- *        sysStats.cpp / bluetooth.cpp — same JSON wire schema and parsing
- *        approach, retargeted onto this project's NimBLE-Arduino stack.
+ * @brief Data channel from the host's `dial-agent` (tools/dial_agent) to the
+ *        Claude Usage and PC Stats apps: one compact JSON line per reading,
+ *        over USB serial (preferred) or BLE. The agent finds the dial over
+ *        USB by sending {"hello":1}; the dial answers {"id":"m5dial",...}.
+ *        Wire schema and hand-rolled parsing came from the wiodeck project.
  */
 #pragma once
 #include <stdint.h>
@@ -41,8 +42,15 @@ namespace PC_LINK
 
     extern ClaudeUsageData claudeUsage;
     extern uint16_t        claudeUsageVersion;
+    extern uint32_t        claudeUsageAtMs;   // millis() of the last good line
     extern PcStatsData     pcStats;
     extern uint16_t        pcStatsVersion;
+    extern uint32_t        pcStatsAtMs;
+
+    /* True while the reading is younger than maxAgeMs. */
+    bool fresh(uint32_t atMs, uint32_t maxAgeMs);
+    /* Seconds since the reading arrived (0 if never). */
+    uint32_t ageSeconds(uint32_t atMs);
 
     /* Call once, from main.cpp's setup() after hal.init(): starts Serial
      * and prepares (but does not advertise) the BLE GATT service. */
@@ -54,8 +62,9 @@ namespace PC_LINK
      * re-purposes the shared stack as a keyboard while it is open. */
     void setActive(bool active);
 
-    /* Call every onRunning(): drains pending serial/BLE data and updates
-     * claudeUsage/pcStats + their version counters. */
+    /* Drains pending serial/BLE data and updates claudeUsage/pcStats + their
+     * version counters. main.cpp registers it as the FRAME_HOOK, so it runs
+     * on every frame of every app. */
     void poll();
 
     /* BLE MAC address string, for the no-data screen's "ADDR:" line. */

@@ -204,65 +204,6 @@ void Launcher::_app_open_callback(uint8_t selectedNum)
 
     
 
-    // /* ----------------------- Simple test ----------------------- */
-    // std::array<GUI_Base*, ICON_NUM> gui_list;
-    // gui_list[0] = new GUI_Base;
-    // gui_list[1] = new GUI_Base;
-    // gui_list[2] = new GUI_Base;
-    // gui_list[3] = new GUI_Base;
-    // gui_list[4] = new GUI_Base;
-    // gui_list[5] = new GUI_Base;
-    // gui_list[6] = new GUI_Base;
-    // gui_list[7] = new GUI_Base;
-
-    // /* Open app */
-    // gui_list[selectedNum]->setThemeColor(icon_list[selectedNum].color);
-    // gui_list[selectedNum]->init(_data.hal->canvas, &icon_sprite_list[selectedNum]);
-    // while (1)
-    // {
-    //     if (_data.hal->encoder.btn.pressed())
-    //     {
-    //         /* Hold until button release */
-    //         while (!_data.hal->encoder.btn.read());
-    //         break;
-    //     }
-    // }
-    // /* ----------------------- Simple test ----------------------- */
-
-
-
-
-
-
-    // /* ----------------------- Simple app test ----------------------- */
-    // std::array<MOONCAKE::APP_BASE*, ICON_NUM> app_list;
-    // app_list[0] = new MOONCAKE::USER_APP::LCD_Test;
-    // app_list[1] = new MOONCAKE::USER_APP::RTC_Test;
-    // app_list[2] = new MOONCAKE::USER_APP::RFID_Test;
-    // app_list[3] = new MOONCAKE::USER_APP::Set_Brightness;
-    // app_list[4] = new MOONCAKE::USER_APP::WiFi_Scan;
-    // app_list[5] = new MOONCAKE::APP_BASE;
-    // app_list[6] = new MOONCAKE::APP_BASE;
-    // app_list[7] = new MOONCAKE::USER_APP::VideoShit;
-
-    // if (app_list[selectedNum]->getGui() != nullptr)
-    // {
-    //     app_list[selectedNum]->getGui()->setThemeColor(icon_list[selectedNum].color);
-    //     app_list[selectedNum]->getGui()->init(_data.hal->canvas, &icon_sprite_list[selectedNum]);
-
-    //     _simple_app_manager(app_list[selectedNum]);
-    // }
-
-    // /* Free */
-    // for (auto& i : app_list)
-    // {
-    //     delete i;
-    // }
-    // /* ----------------------- Simple app test ----------------------- */
-
-
-
-
     /* Memery leak check */
     size_t mem_before_open = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     _log("free mem: %d", mem_before_open);

@@ -1,111 +1,223 @@
 # M5Stack Dial Toolkit
 
-A **PlatformIO + Arduino** firmware for the [M5Stack Dial](https://docs.m5stack.com/en/core/M5Dial) (v1.1). It is a port of the official [M5Dial-UserDemo](https://github.com/m5stack/M5Dial-UserDemo) (originally ESP-IDF), rebuilt on the Arduino framework with a redesigned cyberpunk UI and a BLE volume controller.
-
-The M5Dial is an ESP32-S3 rotary-encoder device with a 240×240 round display, touchscreen, RTC, buzzer, and a built-in RFID reader.
+Turn the [M5Stack Dial](https://docs.m5stack.com/en/core/M5Dial) into a desk companion: a radar-sweep watch face, a Bluetooth volume knob, timers, and live **Claude Code usage** and **PC stats** fed by a small agent on your computer that just runs in the background.
 
 <p align="center">
   <img src="img/m5stack-dial.jpg" alt="M5Stack Dial" width="360">
 </p>
 
-## Features
+PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round display, rotary encoder, touch, RTC, buzzer) with a neon-cyberpunk UI, plus `dial-agent`, a Python host agent for macOS, Windows and Linux. MIT licensed. No cloud, no account, nothing leaves your machine except the one Anthropic API call that reads your own rate limits.
 
-- **Watch Face**: the home screen, a cyberpunk "SCOPE" radar clock. A second-sweep hand rotates the rim once a minute with a phosphor trail, `HH:MM` sits in the centre, and turning the dial flips to a date layer (weekday, date, month progress). Press returns to the time, hold exits.
-- **BLE Volume Controller**: acts as a Bluetooth HID device so the dial controls your computer's master volume. Rotate to adjust, press to mute. Mute-aware: while muted you can keep lowering the level (and drive the host all the way to 0) or rotate up to unmute.
-- **Stopwatch / Timer / Pomodoro**: three time apps. The stopwatch times with centisecond precision, the countdown timer ends with a loud resonant alarm, and the pomodoro tracks focus/break cycles with session dots.
-- **Set Time**: set the RTC on-device. Turn to adjust the highlighted field, press for the next field, hold to save.
-- **Internet Time**: keeps the clock right over Wi-Fi (NTP). It syncs at boot and every 6 hours and shows how far the clock had drifted. Set it up from your phone by scanning the QR code on the dial.
-- **Claude Usage / PC Stats**: live Claude rate-limit usage and CPU/RAM/GPU load, fed from your computer over BLE or USB (`tools/claude_sender.py`, `tools/sysstat_sender.py`).
-- **Brightness Control**: adjust screen brightness as a clean 0–100 % (persisted to NVS, restored on boot).
-- **More menu**: extra apps, including LCD test, RTC clock, Set Time, Internet Time, RFID scanner, WiFi scanner, BLE heart-rate server, temperature demo, deep sleep, and power off.
-- **Neon-cyberpunk UI**: an electric-yellow / cyan / red palette on near-black, segmented neon gauges, 7-segment readouts, a "decrypt" boot-in animation on the time apps, and cyberpunk buzzer sound effects (sweeps and arpeggios rather than flat beeps). Everything you need to read is set in a clean sans (DejaVu) sized for arm's length, and the launcher uses [Tabler](https://tabler.io/icons) line icons (MIT). HTML design prototypes live in [`design/`](design/).
+## What it does
+
+**On the dial**
+
+- **Watch face**: the home screen. A radar second-sweep with a phosphor trail circles the rim, `HH:MM` sits in the centre, and a turn flips to a date layer. Boots straight into it.
+- **BLE volume**: a Bluetooth HID knob for your computer's master volume. Turn to adjust, press to mute.
+- **Timer, stopwatch, pomodoro**: a countdown with a loud resonant alarm, a centisecond stopwatch, and focus/break cycles with session dots.
+- **Brightness**: 0–100 %, remembered across reboots.
+- **Internet time**: keeps the clock right over Wi-Fi (NTP), set up from your phone with a QR code. Shows how far the clock had drifted.
+- **More menu**: Set Time, Internet Time, Deep Sleep, Power Off.
+
+**From your computer** (via `dial-agent`)
+
+- **Claude usage**: your Claude Code session (5 h) and weekly (7 d) rate-limit usage with reset countdowns, read from the same login Claude Code uses.
+- **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple GPUs via IOKit, Windows CPU temperature via LibreHardwareMonitor).
+
+The agent starts at login, finds the dial on USB by itself, reconnects when you unplug and replug it, and falls back to Bluetooth LE when there is no cable. Open an app on the dial and the data is already there.
 
 ## Screenshots
 
-Captured straight from the device's frame buffer with `tools/dial_remote.py` (Claude Usage and PC Stats show sample data).
+Captured from the device's frame buffer with `tools/dial_remote.py`.
 
-| Launcher | Watch Face | Date |
+| Launcher | Watch face | Date |
 |:---:|:---:|:---:|
 | <img src="img/screens/launcher.png" alt="Launcher with line icons around the ring" width="200"> | <img src="img/screens/watch-face.png" alt="SCOPE watch face with radar sweep" width="200"> | <img src="img/screens/watch-date.png" alt="Watch face date layer" width="200"> |
+
+| Claude usage | PC stats | Waiting for the agent |
+|:---:|:---:|:---:|
+| <img src="img/screens/claude-usage.png" alt="Claude usage gauge" width="200"> | <img src="img/screens/pc-stats.png" alt="PC stats rows" width="200"> | <img src="img/screens/pc-stats-waiting.png" alt="PC stats waiting for dial-agent" width="200"> |
 
 | Timer | Stopwatch | Pomodoro |
 |:---:|:---:|:---:|
 | <img src="img/screens/timer.png" alt="Countdown timer running" width="200"> | <img src="img/screens/stopwatch.png" alt="Stopwatch running" width="200"> | <img src="img/screens/pomodoro.png" alt="Pomodoro focus session" width="200"> |
 
-| Volume | Brightness | More Menu |
+| Volume | Brightness | More menu |
 |:---:|:---:|:---:|
 | <img src="img/screens/volume.png" alt="BLE volume controller" width="200"> | <img src="img/screens/brightness.png" alt="Brightness control" width="200"> | <img src="img/screens/more-menu.png" alt="More menu list" width="200"> |
 
-| Claude Usage | PC Stats | Internet Time |
+| Internet time | Wi-Fi setup | Offline marker |
 |:---:|:---:|:---:|
-| <img src="img/screens/claude-usage.png" alt="Claude usage gauge" width="200"> | <img src="img/screens/pc-stats.png" alt="PC stats rows" width="200"> | <img src="img/screens/internet-time.png" alt="Internet time sync status" width="200"> |
+| <img src="img/screens/internet-time.png" alt="Internet time sync status" width="200"> | <img src="img/screens/wifi-setup.png" alt="Wi-Fi setup screen with QR code" width="200"> | <img src="img/screens/pc-stats-offline.png" alt="PC stats keeping the last reading after the agent stopped" width="200"> |
 
-## 3D Printed Stand
+## Quick start
 
-A custom **angled desk stand with a pen holder and USB passthrough** designed for the M5Dial. Download the print files from Printables:
+You need [PlatformIO](https://platformio.org/) to flash the firmware and [uv](https://docs.astral.sh/uv/) (or Python 3.11+) for the agent.
 
-[M5Stack Dial Angled Desk Stand with Pen Holder & USB](https://www.printables.com/model/1758751-m5stack-dial-angled-desk-stand-with-pen-holder-usb)
+**1. Flash the dial** (plug it in over USB-C):
 
-<p align="center">
-  <img src="img/3d-printed-case.jpg" alt="3D printed angled desk stand for the M5Stack Dial" width="360">
-</p>
+```bash
+git clone https://github.com/haydn9000/m5stack-dial-toolkit.git
+cd m5stack-dial-toolkit
+pio run --target upload
+```
+
+**2. Install the agent and have it start at login:**
+
+```bash
+uv tool install .
+dial-agent install
+```
+
+That's it. The agent is now running and will come back at every login. Open **Claude** or **PC stats** on the dial and the figures appear.
+
+To pair the **volume knob**, open the Volume app on the dial and connect to `M5Dial Volume` from your computer's Bluetooth settings.
+
+## The agent
+
+`dial-agent` is one small process that collects every data source on its own schedule and writes compact JSON lines to the dial. The dial keeps the last reading per source, so switching between apps is instant, and a reading that stops updating is marked **offline** with its age rather than disappearing.
+
+| Command | What it does |
+|---|---|
+| `dial-agent install` | Start now and at every login (launchd on macOS, Startup folder on Windows, systemd user unit on Linux). |
+| `dial-agent uninstall` | Remove the login item. |
+| `dial-agent status` | Which link is up, which port, when each source last succeeded, and any error. |
+| `dial-agent run` | Run in the foreground with logs (`-v` for debug). Ctrl-C stops it. |
+| `dial-agent config` | Print the config file and its path. |
+| `dial-agent pause` / `resume` | Release the dial's serial port (for flashing or `dial_remote.py`) and take it back. |
+
+### How it finds the dial
+
+1. **USB**: every serial port with Espressif's USB vendor id is probed with `{"hello":1}`; the dial answers `{"id":"m5dial","fw":"…"}` and wins. The port is rescanned every few seconds whenever the link is down, so unplugging, replugging or reflashing needs no restart. Pin a port in the config if you have several ESP32 boards attached.
+2. **Bluetooth LE**: when nothing is on USB, the agent scans for `M5DIAL-001`, which the dial advertises while Claude Usage or PC Stats is open, and writes to it until the connection drops. It checks for a USB dial every 10 s meanwhile and switches back when one appears.
+
+### Configuration
+
+`dial-agent config` prints the file, created with defaults on first run:
+
+| OS | Path |
+|---|---|
+| macOS / Linux | `~/.config/dial-agent/config.toml` |
+| Windows | `%APPDATA%\dial-agent\config.toml` |
+
+```toml
+port = "auto"      # or a fixed port such as "COM9" / "/dev/cu.usbmodem1234"
+ble = true         # fall back to Bluetooth LE when no USB dial is found
+
+[claude]
+enabled = true
+interval = 60      # seconds between API polls
+
+[sysstats]
+enabled = true
+interval = 2       # seconds between samples
+```
+
+Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial-agent run`). The log lives next to the config as `agent.log`.
+
+### Data sources
+
+- **Claude usage** reads the rate-limit headers the Anthropic API returns to Claude Code's own OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item Claude Code stores). Sign in to Claude Code once and it works; the poll is a one-token request every 60 s.
+- **PC stats** uses `psutil` for CPU and RAM. GPU load and temperature come from NVML on NVIDIA cards and from IOKit on Apple silicon (load only). CPU temperature comes from Linux sensors directly; on Windows it needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its WMI provider enabled, otherwise the dial just omits it.
+
+### Troubleshooting
+
+- **"Waiting for data" on the dial**: run `dial-agent status`. `link: searching` means no port with Espressif's vendor id was found: check the cable carries data, and on Windows that the USB serial driver installed. `claude … error: …` means the API poll failed; the message says why (no login, token rejected, no network).
+- **Flashing fails with "port busy"**: `dial-agent pause`, flash, `dial-agent resume`. (`tools/dial_remote.py` pauses and resumes the agent by itself.)
+- **BLE never connects**: the dial only advertises for the agent while Claude Usage or PC Stats is open, and not while the Volume app is open, which uses the same radio as a keyboard.
+- **Windows shows a console window at login**: the Startup item runs the agent hidden through a `.vbs` wrapper; if you installed the agent with something other than `uv tool install`, check that `dial-agent` resolves on `PATH` from a fresh shell.
+
+## Keeping time
+
+The firmware seeds the RTC from the build's timestamp only if its current time is implausible, such as on a brand-new device or after a full power loss with no backup battery. Once the RTC holds a plausible time, reflashing never overwrites it. You can fine-tune it in **More → Set Time**, or let **Internet Time** do it for you:
+
+1. Open **More → Internet Time** and press **Set up Wi-Fi**.
+2. Scan the QR code with your phone (or join the `M5Dial-Setup` network). The setup page opens by itself; if it doesn't, browse to `192.168.4.1`.
+3. Pick your network, enter the password, check the time zone (preselected from your phone), and save.
+
+The dial then syncs at boot and every 6 hours, turning Wi-Fi off in between. The watch face shows when it last synced, and Internet Time shows how fast or slow the clock runs. It shows "Clock had lost power" instead if the RTC's oscillator stopped.
+
+The RTC (PCF8563) draws its power straight from the `VBAT_IN` rail, the same rail as the board's LiPo battery input, with **no separate backup cell fitted by default**, so unplugging external power resets the clock. To keep time while unplugged, plug a small 3.7 V single-cell LiPo (JST-1.25 2-pin, matching the socket's polarity marking) into the onboard battery socket. The charge circuit tops it off whenever USB/DC power is present.
+
+## Deep sleep vs. power off
+
+**Deep Sleep** blanks the screen and drops into a low-power ESP32 deep sleep, on battery or USB alike. Tap the touchscreen to wake it; waking is a full reboot and the watch face reappears with the correct time.
+
+**Power Off** tries to cut all power, and falls back to the same deep sleep when that is not possible (on USB/DC, where software cannot cut power on this board). **On battery alone, Power Off is a one-way trip**: neither the touchscreen nor the button brings it back, only reconnecting USB/DC. Stick to Deep Sleep unless you specifically want that lower-draw state.
 
 ## Hardware
 
 | Component | Detail |
 |---|---|
-| MCU | ESP32-S3 (M5StampS3, 8 MB flash) |
+| MCU | ESP32-S3 (M5StampS3, 8 MB flash, no PSRAM) |
 | Display | GC9A01 240×240 round SPI LCD |
 | Input | Rotary encoder + push button, FT3267 capacitive touch |
-| Extras | PCF8563 RTC, buzzer, WS1850S RFID |
+| Extras | PCF8563 RTC, buzzer, WS1850S RFID (unused) |
 
-## Getting Started
+### 3D printed stand
 
-Requires [PlatformIO](https://platformio.org/).
+An angled desk stand with a pen holder and USB passthrough, designed for the M5Dial: [M5Stack Dial Angled Desk Stand with Pen Holder & USB](https://www.printables.com/model/1758751-m5stack-dial-angled-desk-stand-with-pen-holder-usb) on Printables.
+
+<p align="center">
+  <img src="img/3d-printed-case.jpg" alt="3D printed angled desk stand for the M5Stack Dial" width="360">
+</p>
+
+## Development
 
 ```bash
-# Build
-pio run
+pio run                      # build
+pio run --target upload      # build + flash
+pio device monitor           # serial log
 
-# Build + flash to a connected M5Dial
-pio run --target upload
-
-# View serial output
-pio device monitor
+uv sync --all-groups         # agent dev environment
+uv run pytest                # agent tests
+uv run dial-agent run -v     # agent in the foreground, debug logging
 ```
 
-To use the **BLE Volume Controller**, open the app on the dial, then pair with `M5Dial Volume` from your computer's Bluetooth settings.
+The firmware is built with the espressif32 **6.x** platform (Arduino core 2.0.x), pinned in `platformio.ini`; the 3.x core dropped the legacy drivers it uses.
 
-### Keeping time
+**Screenshots and remote control**: with `-DDEV_REMOTE_ENABLE` (on by default) the dial takes commands over USB serial:
 
-The firmware seeds the RTC from the build's timestamp only if its current time is implausible, such as on a brand-new device or after a full power loss with no backup battery. Once the RTC holds a plausible time, reflashing never overwrites it, including reflashing a newer build. You can fine-tune it any time in **Set Time**, or let **Internet Time** do it for you:
+```bash
+uv run python tools/dial_remote.py /dev/cu.usbmodem1234 "turn 1" "press 100" "shot out.png"
+```
 
-1. Open **More → Internet Time** and press **Set up Wi-Fi**.
-2. Scan the QR code with your phone (or join the `M5Dial-Setup` network). The setup page opens by itself; if it doesn't, browse to `192.168.4.1`.
+`turn N` moves the encoder, `press MS` holds the button (1000 = long press), `shot FILE` saves the frame buffer as a round PNG, `mem` / `ble` / `boot` report heap, Bluetooth and boot state. It pauses a running `dial-agent` for the duration and resumes it afterwards.
 
-   <img src="img/screens/wifi-setup.png" alt="Wi-Fi setup screen with QR code" width="200">
-
-3. Pick your network, enter the password, check the time zone (it's preselected from your phone), and save.
-
-The dial then syncs at boot and every 6 hours, turning Wi-Fi off in between. The watch face shows when it last synced, and Internet Time shows how fast or slow the clock runs. It shows "Clock had lost power" instead if the RTC's oscillator stopped (its supply dropped too low), which makes a clock look like it "fell behind".
-
-The RTC (PCF8563) draws its power straight from the `VBAT_IN` rail, the same rail as the board's LiPo battery input, with **no separate backup cell fitted by default**, so unplugging external power drops that rail to 0V and the clock resets. To retain time while unplugged, plug a small 3.7V single-cell LiPo (JST-1.25 2-pin, matching the socket's polarity marking) into the Dial's onboard battery socket. The onboard charge circuit tops it off whenever USB/DC power is present, and at ~1.9µA sleep draw even a small cell lasts a long time just holding up the RTC.
-
-### Deep Sleep vs. Power Off
-
-The More Menu's **Deep Sleep** item blanks the screen and drops into a low-power ESP32 deep sleep, on battery or USB/DC alike. Tap the touchscreen to wake it. Waking is a full reboot, and the watch face reappears with the correct time, since the RTC keeps running throughout regardless of what the rest of the board is doing.
-
-**Power Off** tries to genuinely cut all power (for the lowest possible draw) and only falls back to the same deep sleep as Deep Sleep when that's not possible, i.e. when it's plugged into USB/DC, where software can't cut power on this board. **On battery alone, Power Off is a one-way trip**: once power is actually cut, neither tapping the screen nor pressing the physical button brings it back. Only reconnecting USB/DC does. Stick to Deep Sleep unless you specifically want that lower-draw, USB-recoverable-only state.
-
-## Project Structure
+### Project structure
 
 ```
 src/
-├── main.cpp            # Arduino setup()/loop() entry point
-├── hal/                # Hardware abstraction layer (display, touch, encoder, RTC, buzzer)
-└── apps/               # MOONCAKE app framework: launcher + individual apps
+├── main.cpp                   # setup()/loop(); registers PC_LINK::poll as the per-frame hook
+├── hal/                       # display, touch, encoder, RTC, buzzer, power, dev remote, frame hook
+└── apps/                      # MOONCAKE app framework
+    ├── launcher/              # 9-icon ring menu (Tabler line icons)
+    ├── app_*/                 # one folder per app
+    └── utilities/
+        ├── pc_link/           # host data channel: USB serial + BLE, JSON line parser, hello handshake
+        ├── time_sync/         # Wi-Fi + SNTP background sync, captive-portal setup
+        ├── cyber_ui/          # shared neon HUD drawing helpers
+        └── smooth_menu/       # animated menu library
+tools/
+├── dial_agent/                # the host agent (Python package, `dial-agent` command)
+├── tests/                     # agent tests (pytest)
+├── dial_remote.py             # screenshots + remote control over USB serial
+└── gen_tabler_icons.py        # regenerates the launcher glyphs from tools/icon_src
+docs/superpowers/specs/        # design notes
 ```
+
+### Wire format
+
+One JSON object per line, newline-terminated, written to the dial's USB serial port (115200 baud, cosmetic on native USB) or to BLE service `4d354449-414c-0000-0000-000000000001`, characteristic `…0002`:
+
+```json
+{"cpu":42,"ct":58,"ram":68,"rb":"8.2/16GB","gpu":15,"gt":61,"gn":"NVIDIA GeForce RTX 4070","ok":true}
+{"s":45,"sr":142,"w":67,"wr":2580,"st":"allowed","srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)","ok":true}
+{"hello":1}                         → dial replies {"id":"m5dial","fw":"Dec  7 2026"}
+```
+
+Anything that speaks this can feed the dial; the agent is just the batteries-included way.
 
 ## Credits
 
-Based on M5Stack's [M5Dial-UserDemo](https://github.com/m5stack/M5Dial-UserDemo) and the [MOONCAKE](https://github.com/Forairaaaaa/mooncake) app framework by Forairaaaaa.
+Based on M5Stack's [M5Dial-UserDemo](https://github.com/m5stack/M5Dial-UserDemo) and the [MOONCAKE](https://github.com/Forairaaaaa/mooncake) app framework by Forairaaaaa. Launcher icons are [Tabler Icons](https://tabler.io/icons) (MIT). The host-agent model takes after [phonebox](https://github.com/ersinkoc/phonebox).

@@ -9,6 +9,7 @@
 #include "driver/gpio.h"
 #include "esp_timer.h"
 #include "../dev_remote/dev_remote.h"
+#include "../frame_hook/frame_hook.h"
 
 
 #define LOW     0
@@ -45,6 +46,7 @@
     bool Button::read()
     {
         DEV_REMOTE::poll();
+        FRAME_HOOK::run();
 
         // ignore pin changes until after this delay time
         if (_ignore_until > millis())

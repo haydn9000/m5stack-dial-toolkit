@@ -1,8 +1,9 @@
 /**
  * @file app_pc_stats.h
  * @brief PC Stats — a triangular cluster of three independent ring gauges
- *        (CPU / RAM / GPU), fed by PC_LINK over BLE/USB serial. Ported
- *        from the wiodeck project's sysStats.cpp.
+ *        (CPU / RAM / GPU), fed by dial-agent through PC_LINK. The last
+ *        reading stays on screen; the title turns into an "offline" age
+ *        once the feed is older than STALE_MS.
  *
  *  Controls
  *   - Long press : exit to menu
@@ -22,8 +23,8 @@ namespace MOONCAKE
                 HAL::HAL* hal = nullptr;
 
                 uint16_t drawn_version = 0;
-                bool     drawn_valid   = false;
-                uint32_t last_data_ms  = 0;
+                bool     drawn_fresh   = false;
+                uint32_t drawn_ms      = 0;
             };
         }
 

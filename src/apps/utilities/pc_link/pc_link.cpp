@@ -19,8 +19,20 @@ namespace PC_LINK
 
     ClaudeUsageData claudeUsage;
     uint16_t        claudeUsageVersion = 0;
+    uint32_t        claudeUsageAtMs = 0;
     PcStatsData     pcStats;
     uint16_t        pcStatsVersion = 0;
+    uint32_t        pcStatsAtMs = 0;
+
+    bool fresh(uint32_t atMs, uint32_t maxAgeMs)
+    {
+        return atMs != 0 && (millis() - atMs) < maxAgeMs;
+    }
+
+    uint32_t ageSeconds(uint32_t atMs)
+    {
+        return atMs ? (millis() - atMs) / 1000 : 0;
+    }
 
     /* ---- BLE ---- */
     static NimBLEServer* s_server        = nullptr;
@@ -92,6 +104,7 @@ namespace PC_LINK
 
         claudeUsage.valid = true;
         claudeUsageVersion++;
+        claudeUsageAtMs = millis();
         return true;
     }
 
@@ -134,12 +147,19 @@ namespace PC_LINK
 
         pcStats.valid = true;
         pcStatsVersion++;
+        pcStatsAtMs = millis();
         return true;
     }
 
     static void dispatch(const char* line)
     {
-        if (strstr(line, "\"cpu\":"))
+        if (strstr(line, "\"hello\""))
+        {
+            /* dial-agent probes every Espressif serial port with this; the
+             * reply tells it which one is the dial (and what it runs). */
+            Serial.printf("{\"id\":\"m5dial\",\"fw\":\"%s\"}\n", __DATE__);
+        }
+        else if (strstr(line, "\"cpu\":"))
             parsePcStatsJson(line);
         else
             parseClaudeUsageJson(line);

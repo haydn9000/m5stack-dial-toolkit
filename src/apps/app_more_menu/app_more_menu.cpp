@@ -25,14 +25,8 @@ void MoreMenu::_create_menu()
     /* Icons aligned with tag_list order below (nullptr = no icon) */
     _data.menu_render_cb->setIcons({
         nullptr,                  // Quit
-        image_data_icon_lcd,      // LCD Test
-        image_data_icon_rtc,      // RTC Clock
         image_data_icon_rtc,      // Set Time
         image_data_icon_wifi,     // Internet Time
-        image_data_icon_rfid,     // RFID Scan
-        image_data_icon_wifi,     // WiFi Scan
-        image_data_icon_ble,      // BLE Server
-        image_data_icon_temp,     // Temp Demo
         nullptr,                  // Deep Sleep
         nullptr                   // Power Off
     });
@@ -58,14 +52,8 @@ void MoreMenu::_create_menu()
     int text_size = 1;
     std::vector<std::string> tag_list = {
         "Quit",
-        "LCD Test",
-        "RTC Clock",
         "Set Time",
         "Internet Time",
-        "RFID Scan",
-        "WiFi Scan",
-        "BLE Server",
-        "Temp Demo",
         "Deep Sleep",
         "Power Off"
     };
