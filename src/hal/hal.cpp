@@ -283,14 +283,6 @@ namespace HAL
 
         _buzz_init();
 
-// /* Init file system */
-// wear_levelling_init();
-
-/* Init lvgl */
-#if LVGL_ENABLE
-        lvgl.init(&display, &encoder, &tp);
-#endif
-
         // _encoder_init();
     }
 

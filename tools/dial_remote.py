@@ -12,10 +12,50 @@
 Several commands run in order on one connection; each non-shot command is
 followed by a short settle delay so the UI can react before the next one.
 Screenshots are rendered inside a circular mask, as the panel shows them.
+
+If dial-agent holds the port, it is paused for the duration of the command
+(the pause flag in dial-agent's config dir) and resumed afterwards.
 """
+import contextlib
 import sys
 import time
 import serial
+
+try:
+    from dial_agent import state as agent_state   # tools/ is on sys.path when run as a script
+except ImportError:  # dial_remote.py copied elsewhere; no agent coordination
+    agent_state = None
+
+
+@contextlib.contextmanager
+def agent_paused():
+    """Ask a running dial-agent to release the port while we use it."""
+    if agent_state is None or agent_state.paused():
+        yield
+        return
+    agent_state.pause()
+    try:
+        yield
+    finally:
+        agent_state.resume()
+
+
+def open_port(port, attempts=8):
+    """Open without rebooting the dial (the ESP32-S3 resets on an RTS=1/DTR=0
+    transition of its USB-Serial-JTAG port; see dial_agent.link). Retries
+    while dial-agent is letting go of the port."""
+    last = None
+    for _ in range(attempts):
+        ser = serial.Serial()
+        ser.port, ser.baudrate, ser.timeout = port, 115200, 0.5
+        ser.dtr, ser.rts = (False, False) if sys.platform == "win32" else (True, True)
+        try:
+            ser.open()
+            return ser
+        except serial.SerialException as e:
+            last = e
+            time.sleep(0.4)
+    raise SystemExit(f"could not open {port}: {last}")
 
 
 def read_shot(ser, path, timeout=5.0):
@@ -57,12 +97,7 @@ def main():
     port, args = sys.argv[1], sys.argv[2:]
     # Either one command split across argv ("shot out.png") or several quoted.
     cmds = [" ".join(args)] if " " not in args[0] else args
-    # Open with DTR/RTS deasserted: toggling them resets the ESP32-S3 over
-    # its USB-Serial-JTAG port, which would wipe the screen we want to see.
-    ser = serial.Serial()
-    ser.port, ser.baudrate, ser.timeout = port, 115200, 0.5
-    ser.dtr, ser.rts = False, False
-    with ser:
+    with agent_paused(), open_port(port) as ser:
         time.sleep(0.1)
         for cmd in cmds:
             parts = cmd.split()

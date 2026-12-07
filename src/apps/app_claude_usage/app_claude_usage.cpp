@@ -17,6 +17,9 @@ static const uint32_t CLAUDE_ACCENT = 0xD97757;   // coral — Claude's own iden
  * which frees the whole interior for the big number. */
 static const int RING_CX = 120, RING_CY = 120, RING_R = 103;
 
+/* dial-agent polls the API every 60s; 90s gives a 1.5x buffer. */
+static const uint32_t STALE_MS = 90000;
+
 /* Blocking button read: 0 = none, 1 = short press, 2 = long press (>700ms).
  * Same idiom as app_watchface/app_stopwatch. */
 static int _read_button(HAL::HAL* hal)
@@ -117,8 +120,8 @@ static void _draw_no_data_panel(LGFX_Sprite* c, uint32_t accent)
     c->drawFastHLine(60, 146, 120, CYBER::blend(accent, CYBER::BG, 0.35f));
 
     c->setTextColor(CYBER::SLATE);
-    c->drawString("BLE  M5DIAL-001", 120, 162);
-    c->drawString("or USB: claude_sender.py", 120, 180);
+    c->drawString("Run dial-agent on your PC", 120, 162);
+    c->drawString("USB or BLE  M5DIAL-001", 120, 180);
 
     c->setFont(&fonts::Font0);
     c->setTextColor(CYBER::DIMTEXT);
@@ -142,13 +145,23 @@ void ClaudeUsage::_render()
     uint32_t accent = _session_accent(u.session_pct);
     _draw_reactor_ring(c, u.session_pct / 100.0f, accent);
 
-    /* Header: "5H SESSION" normally; replaced by the status in its warning
-     * colour when the API reports we're limited or rejected. */
+    /* Header: "5H SESSION" normally; the status in its warning colour when
+     * the API reports we're limited or rejected; "OFFLINE 2m" in slate when
+     * the feed has stopped (the figures below are the last ones received). */
     bool limited  = (strncmp(u.status, "limited",  7) == 0);
     bool rejected = (strncmp(u.status, "rejected", 8) == 0);
+    bool stale    = !PC_LINK::fresh(PC_LINK::claudeUsageAtMs, STALE_MS);
     c->setTextDatum(textdatum_t::middle_center);
     c->setFont(&fonts::Font2);
-    if (limited || rejected)
+    if (stale)
+    {
+        char age[16], hdr[32];
+        _fmt_mins(age, sizeof(age), (int)(PC_LINK::ageSeconds(PC_LINK::claudeUsageAtMs) / 60));
+        snprintf(hdr, sizeof(hdr), "OFFLINE %s", age);
+        c->setTextColor(CYBER::SLATE);
+        c->drawString(hdr, RING_CX, 42);
+    }
+    else if (limited || rejected)
     {
         c->setTextColor(limited ? CYBER::AMBER : CYBER::RED);
         c->drawString(limited ? "RATE LIMITED" : "REJECTED", RING_CX, 42);
@@ -226,39 +239,28 @@ void ClaudeUsage::onCreate()
 {
     _log("onCreate");
 
-    /* Reset stale data from a previous session. */
-    PC_LINK::claudeUsage.valid = false;
-    PC_LINK::claudeUsageVersion++;
-
     PC_LINK::setActive(true);
 
+    /* Whatever dial-agent sent while another app was open is already in
+     * PC_LINK (the frame hook drains it), so the first frame shows data. */
     _data.drawn_version = PC_LINK::claudeUsageVersion;
-    _data.drawn_valid   = false;
-    _data.last_data_ms  = 0;
+    _data.drawn_fresh   = PC_LINK::fresh(PC_LINK::claudeUsageAtMs, STALE_MS);
+    _data.drawn_ms      = millis();
 
     _render();
 }
 
 void ClaudeUsage::onRunning()
 {
-    PC_LINK::poll();
-
-    if (PC_LINK::claudeUsage.valid && PC_LINK::claudeUsageVersion != _data.drawn_version)
-        _data.last_data_ms = millis();
-
-    /* Staleness: revert to the no-data panel if the stream stops for >90s
-     * (claude_sender.py polls every 60s, so 90s gives a 1.5x buffer). */
-    if (PC_LINK::claudeUsage.valid && _data.last_data_ms &&
-        millis() - _data.last_data_ms > 90000)
-    {
-        PC_LINK::claudeUsage.valid = false;
-        PC_LINK::claudeUsageVersion++;
-    }
-
-    if (PC_LINK::claudeUsageVersion != _data.drawn_version)
+    /* Redraw on new data, when freshness flips, and once a minute while
+     * offline so the "OFFLINE 2m" age keeps counting. */
+    bool fresh = PC_LINK::fresh(PC_LINK::claudeUsageAtMs, STALE_MS);
+    if (PC_LINK::claudeUsageVersion != _data.drawn_version || fresh != _data.drawn_fresh ||
+        (!fresh && PC_LINK::claudeUsage.valid && millis() - _data.drawn_ms > 60000))
     {
         _data.drawn_version = PC_LINK::claudeUsageVersion;
-        _data.drawn_valid   = PC_LINK::claudeUsage.valid;
+        _data.drawn_fresh   = fresh;
+        _data.drawn_ms      = millis();
         _render();
     }
 

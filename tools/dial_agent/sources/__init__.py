@@ -1,0 +1,94 @@
+"""Data sources. Each one knows how often to run and what to send.
+
+A source's collect() returns a flat dict (serialised as one compact JSON
+line for the dial) or None when nothing could be collected this round.
+Sources run on their own thread so a slow one never delays another.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from typing import Callable
+
+from ..config import Config
+
+log = logging.getLogger("dial-agent")
+
+
+class Source:
+    name = "source"
+    interval = 60.0
+
+    def start(self) -> None:
+        """One-time setup (open handles, warm up counters)."""
+
+    def collect(self) -> dict | None:
+        raise NotImplementedError
+
+
+class Mailbox:
+    """Latest line per source. Telemetry is only interesting fresh, so a
+    link that was down for a while sends one line per source, not a
+    backlog."""
+
+    def __init__(self):
+        self._lines: dict[str, str] = {}
+        self._cv = threading.Condition()
+
+    def put(self, name: str, line: str) -> None:
+        with self._cv:
+            self._lines[name] = line
+            self._cv.notify_all()
+
+    def take(self, timeout: float) -> list[str]:
+        with self._cv:
+            if not self._lines:
+                self._cv.wait(timeout)
+            lines = list(self._lines.values())
+            self._lines.clear()
+            return lines
+
+    def clear(self) -> None:
+        with self._cv:
+            self._lines.clear()
+
+
+def encode(payload: dict) -> str:
+    return json.dumps(payload, separators=(",", ":")) + "\n"
+
+
+def run_source(source: Source, mailbox: Mailbox, stop: threading.Event,
+               on_result: Callable[[str, bool, str | None], None]) -> None:
+    """Thread body: collect on the source's interval until stop is set."""
+    try:
+        source.start()
+    except Exception as e:  # noqa: BLE001 - a source must never kill the agent
+        log.warning("%s: setup failed: %s", source.name, e)
+    while not stop.is_set():
+        t0 = time.monotonic()
+        try:
+            payload = source.collect()
+        except Exception as e:  # noqa: BLE001
+            log.warning("%s: %s", source.name, e)
+            payload = None
+            on_result(source.name, False, str(e))
+        if payload:
+            mailbox.put(source.name, encode(payload))
+            on_result(source.name, True, None)
+        elif payload is None:
+            on_result(source.name, False, None)
+        stop.wait(max(0.0, source.interval - (time.monotonic() - t0)))
+
+
+def build_sources(config: Config) -> list[Source]:
+    from .claude import ClaudeUsage
+    from .sysstats import SysStats
+
+    sources: list[Source] = []
+    if config.sysstats.enabled:
+        sources.append(SysStats(config.sysstats.interval))
+    if config.claude.enabled:
+        sources.append(ClaudeUsage(config.claude.interval))
+    return sources

@@ -1,5 +1,7 @@
 # PC Stats + Claude Usage monitor apps
 
+> **Superseded** by [2026-12-07-dial-agent-design.md](2026-12-07-dial-agent-design.md): the two sender scripts described here were replaced by the single `dial-agent` process, and the apps now keep the last reading instead of resetting on open. The wire schema and the firmware-side parser are unchanged.
+
 ## Context
 
 The sibling [wiodeck](../../../../../wiodeck) project (a Seeed Wio Terminal toolkit) already

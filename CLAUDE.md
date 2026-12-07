@@ -4,7 +4,9 @@ Context for AI assistants working on this project.
 
 ## Project Overview
 
-A PlatformIO + Arduino port of the official [M5Dial-UserDemo](https://github.com/m5stack/M5Dial-UserDemo) (originally ESP-IDF) for the **M5Stack Dial v1.1** device. The M5Dial is an ESP32-S3 based rotary encoder device with a 240×240 round GC9A01 display, FT3267 touchpad, PCF8563 RTC, buzzer, and a built-in WS1850S RFID reader.
+A PlatformIO + Arduino firmware for the **M5Stack Dial v1.1** (started as a port of the official [M5Dial-UserDemo](https://github.com/m5stack/M5Dial-UserDemo); the original demo apps have since been removed) plus `dial-agent`, a Python host agent (`tools/dial_agent/`, command `dial-agent`) that feeds the Claude Usage and PC Stats apps over USB serial or BLE. The M5Dial is an ESP32-S3 based rotary encoder device with a 240×240 round GC9A01 display, FT3267 touchpad, PCF8563 RTC, buzzer, and a built-in WS1850S RFID reader (unused).
+
+Design notes live in `docs/superpowers/specs/`; the agent's is `2026-12-07-dial-agent-design.md`.
 
 ## Build Commands
 
@@ -17,7 +19,17 @@ pio run --target upload
 
 # Monitor serial output
 pio device monitor
+
+# Host agent (Python 3.11+, uv)
+uv sync --all-groups          # dev environment
+uv run pytest                 # agent tests (tools/tests/)
+uv run dial-agent run -v      # foreground with debug logs
+uv tool install .             # install the `dial-agent` command globally
+dial-agent install            # run now + at login (launchd / Startup folder / systemd --user)
+dial-agent status | config | pause | resume | uninstall
 ```
+
+The platform is pinned to `espressif32 @ ^6.9.0` (Arduino core 2.0.x / IDF 4.4). The 3.x core (platform 50+/9.x) drops the legacy `driver/pcnt.h` and i2c drivers this code uses, so an unpinned build fails on a fresh machine.
 
 ## Hardware: M5Stack Dial v1.1
 
@@ -56,35 +68,36 @@ src/
 │   ├── rtc/hal_rtc.hpp             # PCF8563 RTC driver
 │   └── utils/
 │       ├── ESP32Encoder/           # Encoder with wasMoved()/getDirection() API; resetMoved() drops turns made inside an app (launcher/More menu call it when an app closes)
-│       ├── Button/                 # Debounced button with callback support
-│       └── dev_remote/             # -DDEV_REMOTE_ENABLE: USB-serial screenshots + virtual turns/presses for UI work (host: tools/dial_remote.py)
+│       ├── Button/                 # Debounced button with callback support; read() also runs DEV_REMOTE::poll() and FRAME_HOOK::run()
+│       ├── dev_remote/             # -DDEV_REMOTE_ENABLE: USB-serial screenshots + virtual turns/presses for UI work (host: tools/dial_remote.py)
+│       └── frame_hook/             # One function called every frame of every app (main.cpp points it at PC_LINK::poll)
 └── apps/                           # MOONCAKE app framework
     ├── app.h                       # APP_BASE lifecycle base class
     ├── common_define.h             # Shared macros (_log, _canvas_update, etc.)
     ├── launcher/                   # Main launcher with circular icon menu
-    ├── app_lcd_test/               # LCD test app
-    ├── app_rtc_test/               # RTC clock display app
-    ├── app_watchface/              # Cyberpunk "SCOPE" watch face — main launcher home (index 0). Radar second-sweep + phosphor trail; turn=toggle date layer, press=back to time, hold=exit. Prototype: design/watchface-scope.html. RTC is only reseeded from the build timestamp when its current time is implausible (hal.cpp::_rtc_seed_if_needed) — fresh device or time lost after a full power loss with no backup battery. Reflashing never overwrites an already-plausible time, including reflashing a newer build.
+    ├── app_watchface/              # Cyberpunk "SCOPE" watch face — main launcher home (index 0). Radar second-sweep + phosphor trail; turn=toggle date layer, press=back to time, hold=exit. RTC is only reseeded from the build timestamp when its current time is implausible (hal.cpp::_rtc_seed_if_needed) — fresh device or time lost after a full power loss with no backup battery. Reflashing never overwrites an already-plausible time, including reflashing a newer build.
     ├── app_set_time/               # On-device RTC setter (turn=adjust field, press=next field, hold=save+exit); cyber-styled with Font7 value + field progress ring. Saving calls TIME_SYNC::forgetSyncPoint() so a hand-set clock doesn't skew the drift rate
     ├── app_time_sync/              # "Internet Time" (More menu): sync status, measured drift / power-loss flag, Sync now, and Wi-Fi setup via a QR code + phone captive portal
-    ├── app_rfid_test/              # RFID card scanner app
     ├── app_set_brightness/         # Brightness control app
-    ├── app_wifi_scan/              # WiFi network scanner app
-    ├── app_ble_server/             # BLE heart rate server app
+    ├── app_claude_usage/           # Claude Usage (launcher): session ring + weekly bar from PC_LINK; keeps the last reading, header becomes "OFFLINE 2m" past 90s
+    ├── app_pc_stats/               # PC Stats (launcher): CPU/RAM/GPU rows from PC_LINK; keeps the last reading, title becomes "Offline 12s" past 6s
     ├── app_ble_volume/             # BLE HID volume controller app (encoder=vol, button=mute; while muted, down lowers level/drives host to 0, up unmutes; first power-on starts at 0/muted)
     ├── app_stopwatch/              # Cyberpunk stopwatch (press=start/pause, turn=reset, hold=exit)
     ├── app_timer/                  # Cyberpunk countdown timer with loud resonant end alarm
     ├── app_pomodoro/               # Cyberpunk pomodoro (focus/break cycles, 4 session dots)
-    ├── app_temp_demo/              # Temperature/animation demo app
     ├── app_more_menu/              # Scrollable "more" menu (deep sleep, power off, etc.) — centred list, selected row in a fixed highlight pill
     ├── app_template/               # Blank template for new apps
     └── utilities/
         ├── smooth_menu/            # Animated menu library (Simple_Menu)
-        ├── cyber_ui/               # Shared neon-cyberpunk HUD helpers used by every main-screen app. Palette (CYAN/AMBER=yellow/MAGENTA/RED/GREEN on near-black BG); type scale FONT_SMALL/LABEL/VALUE = DejaVu12/18/24 + text() helper (readability rule: no Font0 for content, sentence-case labels); hudChrome(name, state, accent, bootMs, live) = plain ground + header with yellow underline + "● State" line (dot pulses while live); progressRing (60 pips + rim); bigTime (solid Font7); hint() (two stacked lines split on a run of spaces, e.g. "Press to pause   Hold to exit"); boot-in "decrypt" (scrambleTime + scanlineSweep + bootProgress, BOOT_MS). No scanlines / chromatic shadows — they cost legibility. Prototype: design/timeapp-hud.html (older, busier look)
+        ├── cyber_ui/               # Shared neon-cyberpunk HUD helpers used by every main-screen app. Palette (CYAN/AMBER=yellow/MAGENTA/RED/GREEN on near-black BG); type scale FONT_SMALL/LABEL/VALUE = DejaVu12/18/24 + text() helper (readability rule: no Font0 for content, sentence-case labels); hudChrome(name, state, accent, bootMs, live) = plain ground + header with yellow underline + "● State" line (dot pulses while live); progressRing (60 pips + rim); bigTime (solid Font7); hint() (two stacked lines split on a run of spaces, e.g. "Press to pause   Hold to exit"); boot-in "decrypt" (scrambleTime + scanlineSweep + bootProgress, BOOT_MS). No scanlines / chromatic shadows — they cost legibility.
         ├── time_sync/              # TIME_SYNC: background WiFi+SNTP task that keeps the RTC on internet time (boot, every 6h, retry 15min, requestSync()); records drift / drift rate / RTC VL power-loss flag in NVS; captive-portal setup AP "M5Dial-Setup"; RadioLock shares the radio with WiFi Scan
-        ├── gui_base/               # GUI_Base class with common drawing helpers
-        ├── ble_demo/               # BLE demo interface + Arduino BLE implementation
-        └── wifi_common_test/       # WiFi scan utility (Arduino WiFi; must not touch esp_wifi/event loop/NVS directly — TIME_SYNC owns them)
+        ├── pc_link/                # PC_LINK: host data channel (USB serial + BLE GATT), JSON line parser, {"hello":1} handshake reply, per-source data + version + timestamp
+        └── gui_base/               # GUI_Base class with common drawing helpers (MoreMenu::_run_app uses it for sub-apps with a GUI)
+tools/
+├── dial_agent/                     # Host agent package: cli.py (subcommands), config.py (~/.config/dial-agent/config.toml), state.py (state.json + pause flag), link.py (USB discovery/handshake/reconnect, BLE fallback, main loop), sources/ (claude.py, sysstats.py), autostart.py
+├── tests/                          # pytest for the agent's pure parts
+├── dial_remote.py                  # dev remote host side; pauses/resumes a running dial-agent around its use of the port
+└── gen_tabler_icons.py             # launcher glyph generator
 ```
 
 ## App Framework (MOONCAKE)
@@ -108,50 +121,27 @@ Close an app from within `onRunning()` by calling `destroyApp()`.
 - **Button**: `hal->encoder.btn.read()` returns `false` (LOW) when pressed. Typical pattern: `if (!hal->encoder.btn.read()) { while (!hal->encoder.btn.read()) delay(5); destroyApp(); }`
 - **Buzzer**: `hal->buzz.tone(frequency_hz, duration_ms)` is the raw wrapper. Prefer the cyberpunk SFX helpers in `hal_buzzer.hpp` — `fxTick` (encoder/field click, same both directions), `fxPress` (short button pip, used by the global press callback so it must stay short), `fxConfirm`/`fxCancel` (start-resume / pause-back), `fxReset`, `fxScan`, `fxAlarm` (loop for a siren), `fxComplete`, all built on `sweep(f0,f1,ms)`. These block for their sequence (small `delay()`s), so call them on discrete events, not every frame. HAL wires `fxTick` to the global encoder-move callback and `fxPress` to the button-press callback.
 - **Persistence (NVS)**: Use the Arduino `Preferences` library, namespace `"settings"`. Brightness is stored under key `"bright"` (restored during the boot splash in `hal.cpp`). Persist in `onDestroy()`. TIME_SYNC uses `wifi_ssid` / `wifi_pass` / `tz` (POSIX TZ; the RTC holds **local** time) plus `drift` / `drift_rate` / `sync_at` / `rtc_stopped`.
-- **Shared BLE stack**: PC_LINK brings NimBLE up at boot as `M5DIAL-001`, so the BLE Volume app's `BleKeyboard::begin()` inherits that name, server and advert (its own `init("M5Dial Volume")` is a no-op) and replaces the server callbacks. Each side therefore re-dresses the shared advert when it becomes active — `_advertise_as_keyboard()` in `app_ble_volume.cpp` (name `M5Dial Volume`, HID 0x1812, keyboard appearance) and `_advertise_as_pc_link()` via `PC_LINK::setActive(true)` — and both decide on re-advertising by polling (`getConnectedCount()` / `isAdvertising()`), not callbacks. `BleKeyboard::isConnected()` is true for *any* central (e.g. `claude_sender.py --ble`), so the volume app uses `_host_connected()` (an encrypted link = a paired HID host). The senders auto-connect to anything advertising as `M5DIAL-001` and that stops advertising — which is why the keyboard must not advertise under that name.
+- **Shared BLE stack**: PC_LINK brings NimBLE up at boot as `M5DIAL-001`, so the BLE Volume app's `BleKeyboard::begin()` inherits that name, server and advert (its own `init("M5Dial Volume")` is a no-op) and replaces the server callbacks. Each side therefore re-dresses the shared advert when it becomes active — `_advertise_as_keyboard()` in `app_ble_volume.cpp` (name `M5Dial Volume`, HID 0x1812, keyboard appearance) and `_advertise_as_pc_link()` via `PC_LINK::setActive(true)` — and both decide on re-advertising by polling (`getConnectedCount()` / `isAdvertising()`), not callbacks. `BleKeyboard::isConnected()` is true for *any* central (e.g. dial-agent's BLE fallback), so the volume app uses `_host_connected()` (an encrypted link = a paired HID host). dial-agent auto-connects to anything advertising as `M5DIAL-001` and that stops advertising — which is why the keyboard must not advertise under that name.
+- **Host data (PC_LINK + dial-agent)**: `dial-agent` (tools/dial_agent) is the only intended sender. It finds the dial by probing every Espressif-VID serial port with `{"hello":1}`; PC_LINK's `dispatch()` answers `{"id":"m5dial","fw":"<__DATE__>"}` — keep that reply if you touch the parser. Lines are drained on **every frame of every app** (`FRAME_HOOK::set(PC_LINK::poll)` in `main.cpp`), so the data apps must not call `poll()` or clear the data on open: they read `claudeUsage`/`pcStats`, redraw on a version change, and use `PC_LINK::fresh(atMs, STALE_MS)` / `ageSeconds()` for the offline marker. The agent keeps only the latest line per source (a `Mailbox`), so a reconnect sends one line per source, not a backlog. The agent owns the serial port; the `pause` flag file (`dial-agent pause`, or `dial_remote.py` automatically) makes it release the port within a second. BLE in the agent is a fallback only: PC_LINK still advertises only while a data app is open.
 - **Internet time**: `TIME_SYNC::begin(&hal)` in `main.cpp::setup()` starts the sync task (core 0). It writes the RTC from its own task, so `PCF8563::getTime/setTime` take a mutex (they share `_data_buffer`) — keep that lock if you touch the driver. `PCF8563::lowVoltage()` exposes the VL bit (oscillator stopped → time froze), which is the likely cause of a clock that "falls behind" rather than crystal drift. **Shutting WiFi off**: `_radio_off()` must wait for the disconnect to finish (incl. lwIP's DHCP RELEASE on the `tiT` task) before `WiFi.mode(WIFI_OFF)` — switching off immediately crashed in `ieee80211_output_do` every few syncs (reboot → launcher). Debug crashes by reading the core dump partition (`esptool read_flash 0x7F0000 0x10000`) and decoding with `esp-coredump info_corefile` against `.pio/build/m5stack-dial/firmware.elf`.
-- **UI screenshots / remote control (dev)**: with `-DDEV_REMOTE_ENABLE` (on in `platformio.ini`), `python tools/dial_remote.py COM9 "turn 1" "press 100" "shot out.png"` drives the dial over USB serial (`press 1000` = long press; `boot` = reset reason + uptime + TIME_SYNC state, `sync` = sync now, `ble`, `mem`). The launcher only takes one step per poll, so send `turn 1` + `wait 1.2` per icon. `~` lines are reserved for this hook (PC_LINK skips them).
+- **UI screenshots / remote control (dev)**: with `-DDEV_REMOTE_ENABLE` (on in `platformio.ini`), `python tools/dial_remote.py COM9 "turn 1" "press 100" "shot out.png"` drives the dial over USB serial (`press 1000` = long press; `boot` = reset reason + uptime + TIME_SYNC state, `sync` = sync now, `ble`, `mem`). The launcher only takes one step per poll, so send `turn 1` + `wait 1.2` per icon. `~` lines are reserved for this hook (PC_LINK skips them). If `dial-agent` is running it holds the port; `dial_remote.py` pauses it (flag file in the agent's config dir) and resumes it when done, so no manual step is needed. **Opening the port must not reboot the dial**: the ESP32-S3 resets on an RTS=1/DTR=0 transition, and on macOS/Linux the kernel asserts both lines on open, so `dtr=rts=True` (change nothing) is the only setting that doesn't reset it (`dtr=rts=False` reboots it on every open, verified with `~boot` uptime); on Windows `False/False` is the verified setting. Both `link.py` (`modem_lines_for_open()`) and `dial_remote.py` do this per platform.
 - **Power / Sleep**: Two More Menu items, both in `hal.cpp`/`hal.h`. **Deep Sleep** → `HAL::deepSleep()`: always ESP32 deep sleep — backlight off, `esp_sleep_enable_ext0_wakeup()` + `esp_deep_sleep_start()` — regardless of power source, waking on a touchscreen tap (GPIO14/`TP_INT` — see the power circuit notes above for why the WAKE button can't be used here). It latches GPIO46/`HOLD` high through the sleep via `gpio_hold_en()` + `gpio_deep_sleep_hold_en()` (see power circuit notes — without this the board loses power outright on battery the instant sleep starts), released again by `gpio_hold_dis()` in `powerOn()` on the next boot. **Power Off** → `HAL::powerOffOrSleep()`: tries a real `HOLD=0` cutoff (`powerOff()`) first; if execution continues past that (proof external power is present, since `HOLD=0` is a no-op on USB/DC), it falls back to the same `deepSleep()`. **On battery alone, Power Off is a one-way trip recoverable only by reconnecting external power** — no confirmed hardware path lets the WAKE button or a tap revive a board that's genuinely had `HOLD` dropped — so prefer Deep Sleep unless you specifically want that near-zero-draw, USB-recoverable-only state. Deep-sleep wake is a full reboot, not a resume. See `docs/superpowers/specs/2026-07-13-deep-sleep-on-battery-design.md` (supersedes `docs/superpowers/specs/2026-07-11-power-off-deep-sleep-design.md`) for the full design/hardware reasoning.
 - **RTC I2C robustness**: `hal_rtc.hpp` uses a bounded I2C timeout (`pdMS_TO_TICKS(100)`, logged via `ESP_LOGW` on failure) rather than `portMAX_DELAY` for every transaction. The legacy ESP-IDF I2C driver can wedge after sustained high-frequency polling (the watchface reads the RTC at ~30fps), and with `portMAX_DELAY` that would hang the single-threaded main loop forever — don't reintroduce `portMAX_DELAY` here.
 - **Logging**: Use `_log(fmt, ...)`, `_log_w(...)`, `_log_e(...)` macros (wrap `ESP_LOGI/W/E`). Tag is `_tag` (a `const char*` member set per class).
-- **Fonts**: `GUI_FONT_CN_BIG` = `&fonts::efontCN_24`, `GUI_FONT_CN_SMALL` = `&fonts::efontCN_16_b` (defined as build flags). The 7-segment readout uses `&fonts::Font7`.
+- **Fonts**: content uses the DejaVu type scale from `cyber_ui` (FONT_SMALL/LABEL/VALUE); the 7-segment readout uses `&fonts::Font7`. Don't add `-D` font macros with `&` in them to `platformio.ini`: the shell on macOS eats the `&` and the library compile fails with "no input files".
 - **`delay()`/`millis()`**: Provided by the Arduino framework — never redefine them.
 
 ## Porting Notes (ESP-IDF → Arduino)
 
-The original project used ESP-IDF 5.1.3. Key differences in this port:
-
-| Original | This port |
-|---|---|
-| `app_main()` | Arduino `setup()` / `loop()` |
-| `vTaskDelay` / `esp_timer_get_time` | Arduino `delay()` / `millis()` |
-| NimBLE raw C API (`nimble/nimble_port.h`) | Arduino BLE (Bluedroid) — `src/apps/utilities/ble_demo/ble_demo_arduino.cpp` |
-| `hal/arduino/` (custom Arduino compat layer) | Excluded — real Arduino framework used |
-| `hal/file_system/` (wear-levelling NVS) | Excluded — not needed |
-| `hal/lvgl/` (LVGL porting layer) | Excluded — LVGL disabled (`LVGL_ENABLE 0`) |
-| `fillSmoothRoundRectInDifference()` (custom patched LovyanGFX) | No-op removed — original was fully commented out anyway |
-| `SDL_Delay(ms)` macros in GUI files | Removed — Arduino `delay()` used |
-
-## Files Excluded from Build (`build_src_filter`)
-
-- `hal/arduino/` — custom ESP-IDF Arduino compat headers
-- `hal/file_system/` — wear-levelling filesystem
-- `hal/lvgl/` — LVGL porting layer
-- `apps/app_factory_test/` — factory test app (not compiled; enable with `-DENABLE_FACTORY_TEST`)
-- `apps/utilities/adc_read/` — ADC utility (factory test only)
-- `apps/utilities/rgb/` — RGB LED utility (factory test only)
-- `apps/utilities/wifi_common_test/wifi_factory_test.c` — WiFi factory test
-- `apps/utilities/ble_demo/ble_demo.c` — raw NimBLE C implementation (replaced)
-- `apps/utilities/ble_demo/gatt_svr.c` — raw NimBLE GATT server (replaced)
+The original project used ESP-IDF 5.1.3; this port runs on the Arduino framework (`setup()`/`loop()`, `delay()`/`millis()`, Arduino `Preferences` for NVS, NimBLE-Arduino for BLE). Everything that only served the original demo (its Arduino compat layer, wear-levelling filesystem, LVGL port, factory test, RFID/LCD/RTC/WiFi-scan/BLE-server/temperature demo apps, the raw NimBLE C files, the RC522 library and the HTML design prototypes) has been deleted rather than filtered out, so `build_src_filter` is gone and every file under `src/` is compiled.
 
 ## Dependencies
 
 - **LovyanGFX** (`lovyan03/LovyanGFX ^1.2.0`) — display driver
 - **ESP32 BLE Keyboard** (`t-vk/ESP32 BLE Keyboard ^0.3.2`) — BLE HID media keys for the volume app (built against NimBLE via `-DUSE_NIMBLE`)
 - **NimBLE-Arduino** (`^1.4.3`) — BLE stack backing the volume app's HID keyboard
-- **Preferences** — Arduino NVS wrapper used for persisting settings (brightness)
-- **RC522** (`lib/rc522/`) — local copy of esp-idf-rc522, drives the M5Dial's built-in WS1850S (MFRC522-compatible) for the RFID app
-- Arduino ESP32 framework BLE library — used by the BLE server app
+- **Preferences** — Arduino NVS wrapper used for persisting settings (brightness, Wi-Fi, time sync)
+- **dial-agent** (Python, `pyproject.toml` at the repo root, package in `tools/dial_agent/`): `pyserial`, `psutil`, `httpx`, `bleak`, `nvidia-ml-py`, `wmi` (Windows only). Dev group: `pytest`, `pillow` (for `dial_remote.py` screenshots).
 
 ## Adding a New App
 
@@ -164,9 +154,9 @@ The original project used ESP-IDF 5.1.3. Key differences in this port:
 
 The **main launcher** shows 9 icons around the ring: **Watch** (Watch Face, index 0 — `Launcher::onCreate()` opens it automatically on every boot, so a power blip or deep-sleep wake lands back on the clock; holding the button there exits to the launcher), **Volume** (BLE Volume, 1), **Timer** (2), **Stopwatch** (3), **Pomodoro** (4), **Brightness** (5), **Claude** (Claude Usage, 6), **PC stats** (7) and **More** (8). `ICON_NUM` in `launcher_render_callback.hpp` controls the icon/menu count. The arc spacing/center are set by `arc_step` (36° between icons) / `arc_center` in `launcher.cpp` (`_menu_init` and `_icon_list_init`). The switch in `launcher.cpp::_app_open_callback()` must match the icon order, and the MORE special-case (`selectedNum != 8`) must track MORE's index.
 
-Launcher icons are **Tabler line icons** (MIT, `tools/icon_src/tabler/` + LICENSE) rasterised to 42×42 alpha masks by `tools/gen_tabler_icons.py` → `launcher_icons/launcher_glyphs.h` (generated — edit the script's `ICONS` list, rerun it). `_icon_list_init()` tints each mask twice: `icon_sprite_list` (accent glyph on a dark disc — the idle look, also passed to apps as their icon) and `icon_selected_list` (dark glyph on the filled accent disc). Colours are `icon_color_list`; the centre shows `icon_tag_list` pairs (name in DejaVu24 tinted with the icon colour, a short description in DejaVu12). There is no selector dot. The old RGB565 `image_data_icon_*` arrays remain only for the More menu rows.
+Launcher icons are **Tabler line icons** (MIT, `tools/icon_src/tabler/` + LICENSE) rasterised to 42×42 alpha masks by `tools/gen_tabler_icons.py` → `launcher_icons/launcher_glyphs.h` (generated — edit the script's `ICONS` list, rerun it). `_icon_list_init()` tints each mask twice: `icon_sprite_list` (accent glyph on a dark disc — the idle look, also passed to apps as their icon) and `icon_selected_list` (dark glyph on the filled accent disc). Colours are `icon_color_list`; the centre shows `icon_tag_list` pairs (name in DejaVu24 tinted with the icon colour, a short description in DejaVu12). There is no selector dot. The old RGB565 `image_data_icon_rtc` / `image_data_icon_wifi` arrays remain only for the More menu rows.
 
-All other apps live in the **More menu** (`app_more_menu/`), shown as a vertical list with each app's icon drawn to the left of its name. To move/add an app there:
+The **More menu** (`app_more_menu/`) is a vertical list (Quit, Set Time, Internet Time, Deep Sleep, Power Off) with each app's icon drawn to the left of its name. To add an app there:
 - Add the app's `#include` to `app_more_menu.h`.
 - Add its tag to `tag_list` in `app_more_menu.cpp::_create_menu()` (the render callback centres each row; keep tags short enough to fit the 180px highlight pill in DejaVu18).
 - Add the matching icon (or `nullptr`) at the same index in the `setIcons({...})` list in `_create_menu()`.

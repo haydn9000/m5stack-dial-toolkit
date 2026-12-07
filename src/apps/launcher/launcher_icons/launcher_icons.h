@@ -9,9 +9,5 @@
  * 
  */
 #pragma once
-#include "icon_ble.h"
-#include "icon_lcd.h"
-#include "icon_rfid.h"
 #include "icon_rtc.h"
-#include "icon_temp.h"
 #include "icon_wifi.h"

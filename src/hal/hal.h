@@ -9,16 +9,12 @@
  *
  */
 #pragma once
-#define LVGL_ENABLE 0
 
 #include "hal_common_define.h"
 #include "display/hal_display.hpp"
 #include "buzzer/hal_buzzer.hpp"
 #include "utils/ESP32Encoder/src/ESP32Encoder.h"
 #include "utils/Button/Button.h"
-#if LVGL_ENABLE
-#include "lvgl/hal_lvgl.hpp"
-#endif
 #include "tp/hal_tp.hpp"
 #include "rtc/hal_rtc.hpp"
 
@@ -43,11 +39,6 @@ namespace HAL
 
         /* Buzzer */
         BUZZER::BUZZER buzz;
-
-/* Lvgl */
-#if LVGL_ENABLE
-        LVGL_PORT lvgl;
-#endif
 
         /* Encoder */
         ESP32Encoder encoder;
