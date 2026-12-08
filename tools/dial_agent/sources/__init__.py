@@ -60,8 +60,11 @@ def encode(payload: dict) -> str:
 
 
 def run_source(source: Source, mailbox: Mailbox, stop: threading.Event,
-               on_result: Callable[[str, bool, str | None], None]) -> None:
-    """Thread body: collect on the source's interval until stop is set."""
+               on_result: Callable[[str, bool, str | None], None],
+               alerts=None) -> None:
+    """Thread body: collect on the source's interval until stop is set.
+    With an Alerts checker, each payload is also tested against the
+    configured thresholds and any alert line is posted alongside it."""
     try:
         source.start()
     except Exception as e:  # noqa: BLE001 - a source must never kill the agent
@@ -79,6 +82,8 @@ def run_source(source: Source, mailbox: Mailbox, stop: threading.Event,
             # (volume, claude_code); only an exception counts as an error.
             if payload:
                 mailbox.put(source.name, encode(payload))
+                for i, msg in enumerate(alerts.check(source.name, payload) if alerts else ()):
+                    mailbox.put(f"alert{i}", encode({"alert": msg}))
             on_result(source.name, True, None)
         stop.wait(max(0.0, source.interval - (time.monotonic() - t0)))
 

@@ -29,6 +29,9 @@ namespace PC_LINK
     ClaudeCodeData  claudeCode;
     uint16_t        claudeCodeVersion = 0;
     uint32_t        claudeCodeAtMs = 0;
+    AlertData       alert;
+    uint16_t        alertVersion = 0;
+    uint32_t        alertAtMs = 0;
 
     bool fresh(uint32_t atMs, uint32_t maxAgeMs)
     {
@@ -84,6 +87,9 @@ namespace PC_LINK
         p = strstr(json, "\"wr\":");
         if (!p) return false;
         claudeUsage.weekly_reset_mins = atoi(p + 5);
+
+        p = strstr(json, "\"sb\":");
+        claudeUsage.session_limit_mins = p ? atoi(p + 5) : -1;
 
         p = strstr(json, "\"st\":\"");
         if (!p) return false;
@@ -194,9 +200,25 @@ namespace PC_LINK
         return true;
     }
 
+    static bool parseAlertJson(const char* json)
+    {
+        const char* p = strstr(json, "\"alert\":\"");
+        if (!p) return false;
+        p += 9;
+        int i = 0;
+        while (*p && *p != '"' && i < (int)sizeof(alert.text) - 1) alert.text[i++] = *p++;
+        alert.text[i] = '\0';
+        alert.valid = (i > 0);
+        alertVersion++;
+        alertAtMs = millis();
+        return true;
+    }
+
     static void dispatch(const char* line)
     {
-        if (strstr(line, "\"cc\":"))
+        if (strstr(line, "\"alert\":"))
+            parseAlertJson(line);
+        else if (strstr(line, "\"cc\":"))
             parseClaudeCodeJson(line);
         else if (strstr(line, "\"vol\":"))
             parseHostVolumeJson(line);

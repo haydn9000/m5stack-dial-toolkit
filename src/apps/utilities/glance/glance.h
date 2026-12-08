@@ -1,10 +1,11 @@
 /**
  * @file glance.h
  * @brief What the dial should tell you from any screen: the Claude Code
- *        session state relayed by dial-agent (working / done / needs you).
- *        poll() runs every frame from the HAL frame hook and beeps once on
- *        the transitions that matter; eyebrow() gives the watch face its
- *        one-line status when there is something to say.
+ *        session state relayed by dial-agent (working / done / needs you)
+ *        and its threshold alerts ("CPU hot: 92C"). poll() runs every frame
+ *        from the HAL frame hook and beeps once on the transitions that
+ *        matter; eyebrow() gives the watch face its one-line status when
+ *        there is something to say.
  */
 #pragma once
 #include <stddef.h>
@@ -22,11 +23,20 @@ namespace GLANCE
     ClaudeState claudeState();
     const char* claudeProject();
 
-    /* Beeps on state changes. Call every frame. */
+    /* An alert from dial-agent arrived within the last ALERT_SHOW_MS. */
+    constexpr uint32_t ALERT_SHOW_MS = 60000;
+    bool alertActive();
+
+    /* Something that should beat every other line on screen: a fresh
+     * alert, or Claude waiting on you. */
+    bool urgent();
+
+    /* Beeps on state changes and new alerts. Call every frame. */
     void poll(HAL::HAL* hal);
 
-    /* One short line + colour for the watch face. False when there is
-     * nothing worth saying (no live session). */
+    /* One short line + colour for the watch face: the alert while it is
+     * active, otherwise the session state. False when there is nothing
+     * worth saying. */
     bool eyebrow(char* buf, size_t n, uint32_t& color);
 
     /* Line for the Claude Usage header ("Claude is working"...); false

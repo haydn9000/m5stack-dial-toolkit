@@ -172,6 +172,24 @@ permission prompts from the dial (phonebox does this from the phone) was
 left out: it needs a blocking hook with a round trip to the dial and a
 dial-side UI for it, which is a project of its own.
 
+### Burn-rate forecast and alerts (added the same day)
+
+Two more phonebox habits, both agent-side so the firmware stays dumb:
+
+- The Claude source keeps a quarter hour of session readings and sends
+  `"sb"`, the minutes until the session hits 100 % at that pace, or -1 when
+  the reset comes first (the usual case). The Claude screen only changes
+  when `sb >= 0`: the "resets in" line becomes "limit in 38m at this pace"
+  in amber. A forecast that is always on screen would be noise; one that
+  appears only when the limit will land first is a reason to slow down.
+- `[alerts]` thresholds for CPU and GPU temperature and session usage.
+  The agent sends `{"alert":"CPU hot: 92C"}` once per crossing (re-armed
+  five units below the threshold); the dial beeps and shows the text on
+  the watch face for a minute, above everything else. Alert kinds and
+  wording live in the agent, so adding one is a Python change only.
+  Rejected: per-app alert screens or a dial-side settings UI for the
+  thresholds; the config file is enough.
+
 ## Left to the builder
 
 - Exact layout of the "offline" marker on each app (it must not cover the

@@ -208,16 +208,16 @@ void Watchface::_render_time(float sec_float)
     wf_rim(c, sec_float, accent);
     wf_sweep_head(c, sec_float, hand_accent);    // over the rim
 
-    /* Eyebrow, most important first: Claude waiting on you; a clock that
-     * isn't synced; what Claude Code is up to; "Top of the hour" at :00;
-     * otherwise the time-sync status. */
+    /* Eyebrow, most important first: an alert from dial-agent or Claude
+     * waiting on you; a clock that isn't synced; what Claude Code is up
+     * to; "Top of the hour" at :00; otherwise the time-sync status. */
     {
         char line[32];
         uint32_t col;
         char sync[32];
         bool fresh = TIME_SYNC::statusLine(sync, sizeof(sync));
         bool claude = GLANCE::eyebrow(line, sizeof(line), col);
-        if (claude && GLANCE::claudeState() == GLANCE::CC_NEEDS_YOU)
+        if (claude && GLANCE::urgent())
             wf_text(c, line, 58, col);
         else if (!fresh)
             wf_text(c, sync, 58, CYBER::blend(CYBER::SLATE, CYBER::BG, 0.75f));
