@@ -46,6 +46,15 @@ namespace PC_LINK
         bool valid = false;
     };
 
+    /* Claude Code session state relayed from its hooks by dial-agent
+     * ("cc": 0 none, 1 done, 2 working, 3 needs you; "ccp": project). */
+    struct ClaudeCodeData
+    {
+        int  state        = 0;
+        char project[24]  = "";
+        bool valid        = false;
+    };
+
     /* GATT service the senders write to. The BLE Volume app shares the one
      * NimBLE stack and must drop this from the advert while it advertises as
      * a keyboard (and PC_LINK puts it back in setActive(true)). */
@@ -60,6 +69,9 @@ namespace PC_LINK
     extern HostVolumeData  hostVolume;
     extern uint16_t        hostVolumeVersion;
     extern uint32_t        hostVolumeAtMs;
+    extern ClaudeCodeData  claudeCode;
+    extern uint16_t        claudeCodeVersion;
+    extern uint32_t        claudeCodeAtMs;
 
     /* dial-agent is on USB and syncing the volume (a report arrived within
      * the last HOST_LINK_MS; the agent's heartbeat is 5 s). */

@@ -26,6 +26,9 @@ namespace PC_LINK
     HostVolumeData  hostVolume;
     uint16_t        hostVolumeVersion = 0;
     uint32_t        hostVolumeAtMs = 0;
+    ClaudeCodeData  claudeCode;
+    uint16_t        claudeCodeVersion = 0;
+    uint32_t        claudeCodeAtMs = 0;
 
     bool fresh(uint32_t atMs, uint32_t maxAgeMs)
     {
@@ -170,9 +173,32 @@ namespace PC_LINK
         return true;
     }
 
+    static bool parseClaudeCodeJson(const char* json)
+    {
+        const char* p = strstr(json, "\"cc\":");
+        if (!p) return false;
+        int st = atoi(p + 5);
+        claudeCode.state = (st < 0) ? 0 : (st > 3 ? 3 : st);
+        claudeCode.project[0] = '\0';
+        p = strstr(json, "\"ccp\":\"");
+        if (p)
+        {
+            p += 7;
+            int i = 0;
+            while (*p && *p != '"' && i < (int)sizeof(claudeCode.project) - 1) claudeCode.project[i++] = *p++;
+            claudeCode.project[i] = '\0';
+        }
+        claudeCode.valid = true;
+        claudeCodeVersion++;
+        claudeCodeAtMs = millis();
+        return true;
+    }
+
     static void dispatch(const char* line)
     {
-        if (strstr(line, "\"vol\":"))
+        if (strstr(line, "\"cc\":"))
+            parseClaudeCodeJson(line);
+        else if (strstr(line, "\"vol\":"))
             parseHostVolumeJson(line);
         else if (strstr(line, "\"hello\""))
         {

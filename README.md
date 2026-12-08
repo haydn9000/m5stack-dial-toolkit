@@ -23,6 +23,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 
 - **Claude usage**: your Claude Code session (5 h) and weekly (7 d) rate-limit usage with reset countdowns, read from the same login Claude Code uses.
 - **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple silicon die sensors via IOKit, Windows CPU temperature via LibreHardwareMonitor).
+- **Claude Code status**: whether Claude Code is working, finished, or waiting on you, right on the watch face, with a beep when it needs you. Fed by Claude Code's own hooks (installed by `dial-agent install`), so it works for every session on the computer.
 - **Volume sync**: the agent reports the computer's output volume and mute state to the dial and applies the levels the dial asks for, so the knob and the computer never drift (macOS via CoreAudio/AppleScript, Windows via pycaw, Linux via PulseAudio/PipeWire `pactl`).
 
 The agent starts at login, finds the dial on USB by itself, reconnects when you unplug and replug it, and falls back to Bluetooth LE when there is no cable. Open an app on the dial and the data is already there.
@@ -31,9 +32,9 @@ The agent starts at login, finds the dial on USB by itself, reconnects when you 
 
 Captured from the device's frame buffer with `tools/dial_remote.py`.
 
-| Launcher | Watch face | Date |
+| Launcher | Watch face | Claude Code status |
 |:---:|:---:|:---:|
-| <img src="img/screens/launcher.png" alt="Launcher with line icons around the ring" width="200"> | <img src="img/screens/watch-face.png" alt="SCOPE watch face with radar sweep" width="200"> | <img src="img/screens/watch-date.png" alt="Watch face date layer" width="200"> |
+| <img src="img/screens/launcher.png" alt="Launcher with line icons around the ring" width="200"> | <img src="img/screens/watch-face.png" alt="SCOPE watch face with radar sweep" width="200"> | <img src="img/screens/watch-face-claude.png" alt="Watch face showing that a Claude Code session needs input" width="200"> |
 
 | Claude usage | PC stats | Waiting for the agent |
 |:---:|:---:|:---:|
@@ -80,12 +81,13 @@ The **volume knob** needs nothing extra while the agent is running on USB: open 
 
 | Command | What it does |
 |---|---|
-| `dial-agent install` | Start now and at every login (launchd on macOS, Startup folder on Windows, systemd user unit on Linux). |
+| `dial-agent install` | Start now and at every login (launchd on macOS, Startup folder on Windows, systemd user unit on Linux), and install the Claude Code hooks. |
 | `dial-agent uninstall` | Remove the login item. |
 | `dial-agent status` | Which link is up, which port, when each source last succeeded, and any error. |
 | `dial-agent run` | Run in the foreground with logs (`-v` for debug). Ctrl-C stops it. |
 | `dial-agent config` | Print the config file and its path. |
 | `dial-agent pause` / `resume` | Release the dial's serial port (for flashing or `dial_remote.py`) and take it back. |
+| `dial-agent hooks install` / `uninstall` | Add or remove the Claude Code hooks that report session status (`install` / `uninstall` do this too). |
 
 The link is two-way: the dial sends `{"setvol":N}` and `{"setmute":0|1}` back over the same serial port and the agent applies them, replying with the level the OS actually ended up at.
 
@@ -111,6 +113,9 @@ ble = true         # fall back to Bluetooth LE when no USB dial is found
 enabled = true
 interval = 60      # seconds between API polls
 
+[claude_code]
+enabled = true     # session status from Claude Code's hooks
+
 [sysstats]
 enabled = true
 interval = 2       # seconds between samples
@@ -125,6 +130,7 @@ Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial
 ### Data sources
 
 - **Claude usage** reads the rate-limit headers the Anthropic API returns to Claude Code's own OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item Claude Code stores). Sign in to Claude Code once and it works; the poll is a one-token request every 60 s.
+- **Claude Code status** comes from hooks in `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) that run `dial-agent event`, which writes one small file per session in the agent's config dir. The agent folds those into one state (needs you > working > done) and the dial shows it: the watch face eyebrow says "Claude needs you" / "Claude is working" / "Claude is done", the Claude screen's header names the project, and the dial beeps once when Claude gets blocked on you and once when it finishes a turn. Sessions quiet for two hours are forgotten.
 - **Volume** reads and sets the default output device: `osascript` on macOS, `pycaw` on Windows, `pactl` on Linux. Changes are reported when they happen and every 5 s as a heartbeat; the Volume app treats a feed older than 12 s as "no agent" and falls back to Bluetooth HID.
 - **PC stats** uses `psutil` for CPU and RAM. GPU load and temperature come from NVML on NVIDIA cards and from IOKit on Apple silicon. On Apple silicon both temperatures come from the SoC's die sensors, read through IOKit's HID thermal services without root (the M1 family names its CPU and GPU sensors; on M2 and later the lower-numbered die sensors sit in the CPU clusters and the higher-numbered ones in the GPU area, and the agent averages each group, which matches what phonebox shows within about half a degree). CPU temperature comes from Linux sensors directly; on Windows it needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its WMI provider enabled, otherwise the dial just omits it.
 
@@ -223,6 +229,7 @@ One JSON object per line, newline-terminated, written to the dial's USB serial p
 {"cpu":42,"ct":58,"ram":68,"rb":"8.2/16GB","gpu":15,"gt":61,"gn":"NVIDIA GeForce RTX 4070","ok":true}
 {"s":45,"sr":142,"w":67,"wr":2580,"st":"allowed","srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)","ok":true}
 {"vol":44,"mute":0}                 host output volume (on change + every 5 s)
+{"cc":2,"ccp":"my-project"}         Claude Code: 0 none, 1 done, 2 working, 3 needs you
 {"hello":1}                         → dial replies {"id":"m5dial","fw":"Dec  7 2026"}
 ```
 

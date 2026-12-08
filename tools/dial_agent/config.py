@@ -34,6 +34,11 @@ interval = 2       # seconds between samples
 # the dial set it directly while on USB (no Bluetooth pairing needed).
 enabled = true
 interval = 1       # seconds between checks for changes made on the computer
+
+[claude_code]
+# Show whether Claude Code is working, finished, or waiting for you
+# (needs the hooks from `dial-agent hooks install`, done by `install`).
+enabled = true
 """
 
 
@@ -73,6 +78,7 @@ class Config:
     claude: SourceConfig = field(default_factory=lambda: SourceConfig(True, 60.0))
     sysstats: SourceConfig = field(default_factory=lambda: SourceConfig(True, 2.0))
     volume: SourceConfig = field(default_factory=lambda: SourceConfig(True, 1.0))
+    claude_code: SourceConfig = field(default_factory=lambda: SourceConfig(True, 0.5))
 
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
@@ -82,6 +88,7 @@ class Config:
             claude=SourceConfig.from_dict(d.get("claude", {}), 60.0),
             sysstats=SourceConfig.from_dict(d.get("sysstats", {}), 2.0),
             volume=SourceConfig.from_dict(d.get("volume", {}), 1.0),
+            claude_code=SourceConfig.from_dict(d.get("claude_code", {}), 0.5),
         )
 
     @classmethod

@@ -9,9 +9,18 @@
 #include "apps/app.h"
 #include "apps/launcher/launcher.h"
 #include "apps/utilities/pc_link/pc_link.h"
+#include "apps/utilities/glance/glance.h"
 #include "apps/utilities/time_sync/time_sync.h"
 
 static HAL::HAL hal;
+
+/* Runs on every frame of every app (see FRAME_HOOK): drain host data, then
+ * react to what changed (beeps for Claude Code state changes). */
+static void _frame_hook()
+{
+    PC_LINK::poll();
+    GLANCE::poll(&hal);
+}
 
 void setup()
 {
@@ -21,7 +30,7 @@ void setup()
     /* Host data channel (dial-agent over USB serial, or BLE). Drained on
      * every frame of every app so the data apps open with a current reading. */
     PC_LINK::init();
-    FRAME_HOOK::set(PC_LINK::poll);
+    FRAME_HOOK::set(_frame_hook);
 
     /* Keep the RTC on internet time (background task; no-op until set up) */
     TIME_SYNC::begin(&hal);
