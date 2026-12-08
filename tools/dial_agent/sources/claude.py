@@ -3,7 +3,12 @@ rate-limit headers the Anthropic API returns to Claude Code's own OAuth
 token. Wire format matches what the dial's PC_LINK parser expects:
 
     {"s":45,"sr":142,"w":67,"wr":2580,"st":"allowed",
-     "srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)","ok":true}
+     "srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)",
+     "sb":38,"ok":true}
+
+"sb" is the burn-rate forecast: minutes until the session hits 100% at the
+pace of the last quarter hour, or -1 when it will not get there before the
+reset (the usual case), so the dial can warn before the limit lands.
 """
 from __future__ import annotations
 
@@ -127,6 +132,33 @@ def payload_from_headers(headers, now: float | None = None) -> dict:
     }
 
 
+PACE_WINDOW_S = 15 * 60     # history the pace is measured over
+PACE_MIN_SPAN_S = 4 * 60    # less history than this: no forecast
+
+
+class Pace:
+    """Burn-rate forecast for the 5 h session from successive readings."""
+
+    def __init__(self):
+        self._samples: list[tuple[float, int]] = []   # (time, pct)
+
+    def add(self, pct: int, reset_mins: int, now: float) -> int:
+        """Record a reading; return minutes to the limit at this pace, or
+        -1 when the reset comes first or there is too little history."""
+        if self._samples and pct < self._samples[-1][1]:
+            self._samples.clear()        # a new window started
+        self._samples.append((now, pct))
+        self._samples = [(t, v) for t, v in self._samples if now - t <= PACE_WINDOW_S]
+        t0, p0 = self._samples[0]
+        span = now - t0
+        if span < PACE_MIN_SPAN_S or pct <= p0:
+            return -1
+        mins = (100 - pct) / ((pct - p0) / span) / 60.0
+        if mins >= reset_mins:
+            return -1
+        return max(1, int(round(mins)))
+
+
 class ClaudeUsage(Source):
     name = "claude"
 
@@ -134,6 +166,7 @@ class ClaudeUsage(Source):
         self.interval = interval
         self._token: str | None = None
         self._warned = False
+        self._pace = Pace()
 
     def collect(self) -> dict | None:
         token = load_token() or self._token
@@ -149,4 +182,6 @@ class ClaudeUsage(Source):
             raise RuntimeError("token rejected (401); will reload it next poll")
         if resp.status_code not in (200, 429):
             raise RuntimeError(f"unexpected HTTP {resp.status_code}")
-        return payload_from_headers(resp.headers)
+        payload = payload_from_headers(resp.headers)
+        payload["sb"] = self._pace.add(payload["s"], payload["sr"], time.monotonic())
+        return payload

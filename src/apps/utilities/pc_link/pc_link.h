@@ -17,6 +17,9 @@ namespace PC_LINK
         int   session_reset_mins = 0;
         float weekly_pct         = 0.0f;
         int   weekly_reset_mins  = 0;
+        /* "sb": minutes until the session hits 100% at the current pace,
+         * -1 when it will not get there before the reset. */
+        int   session_limit_mins = -1;
         char  status[16]         = "unknown";
         char  session_reset_str[56] = "";
         char  weekly_reset_str[56]  = "";
@@ -55,6 +58,14 @@ namespace PC_LINK
         bool valid        = false;
     };
 
+    /* A threshold alert from dial-agent ({"alert":"CPU hot: 92C"}), shown
+     * briefly on the watch face with a beep. */
+    struct AlertData
+    {
+        char text[32] = "";
+        bool valid    = false;
+    };
+
     /* GATT service the senders write to. The BLE Volume app shares the one
      * NimBLE stack and must drop this from the advert while it advertises as
      * a keyboard (and PC_LINK puts it back in setActive(true)). */
@@ -72,6 +83,9 @@ namespace PC_LINK
     extern ClaudeCodeData  claudeCode;
     extern uint16_t        claudeCodeVersion;
     extern uint32_t        claudeCodeAtMs;
+    extern AlertData       alert;
+    extern uint16_t        alertVersion;
+    extern uint32_t        alertAtMs;
 
     /* dial-agent is on USB and syncing the volume (a report arrived within
      * the last HOST_LINK_MS; the agent's heartbeat is 5 s). */

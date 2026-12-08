@@ -201,12 +201,26 @@ void ClaudeUsage::_render()
     c->setTextColor(accent);
     c->drawString("%", x0 + nw + 4, 112);
 
-    char rs[24], line[32];
-    _fmt_mins(rs, sizeof(rs), u.session_reset_mins);
-    snprintf(line, sizeof(line), "resets in %s", rs);
+    /* Under the hero: the reset countdown, or, when the agent's burn-rate
+     * forecast says the limit lands before the reset, that warning in
+     * amber (the one case where knowing the pace changes what you do). */
+    char rs[24], line[40];
     c->setFont(&fonts::Font2);
     c->setTextDatum(textdatum_t::middle_center);
-    c->setTextColor(CYBER::SLATE);
+    if (u.session_limit_mins >= 0)
+    {
+        _fmt_mins(rs, sizeof(rs), u.session_limit_mins);
+        snprintf(line, sizeof(line), "limit in %s at this pace", rs);
+        if (c->textWidth(line) > 180)
+            snprintf(line, sizeof(line), "limit in %s (pace)", rs);
+        c->setTextColor(CYBER::AMBER);
+    }
+    else
+    {
+        _fmt_mins(rs, sizeof(rs), u.session_reset_mins);
+        snprintf(line, sizeof(line), "resets in %s", rs);
+        c->setTextColor(CYBER::SLATE);
+    }
     c->drawString(line, RING_CX, 132);
 
     c->drawFastHLine(RING_CX - 60, 151, 120, CYBER::blend(CYBER::BORDER, CYBER::BG, 0.8f));

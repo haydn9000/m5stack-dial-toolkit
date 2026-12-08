@@ -9,6 +9,7 @@ namespace GLANCE
 {
     static const uint32_t LIVE_MS = 12000;
     static ClaudeState s_last = CC_NONE;
+    static uint16_t    s_alertSeen = 0;
 
     bool claudeLive()
     {
@@ -25,8 +26,25 @@ namespace GLANCE
         return PC_LINK::claudeCode.project;
     }
 
+    bool alertActive()
+    {
+        return PC_LINK::alert.valid && PC_LINK::fresh(PC_LINK::alertAtMs, ALERT_SHOW_MS);
+    }
+
+    bool urgent()
+    {
+        return alertActive() || claudeState() == CC_NEEDS_YOU;
+    }
+
     void poll(HAL::HAL* hal)
     {
+        if (PC_LINK::alertVersion != s_alertSeen)
+        {
+            s_alertSeen = PC_LINK::alertVersion;
+            if (hal && PC_LINK::alert.valid)
+                hal->buzz.fxAlarm();
+        }
+
         ClaudeState now = claudeState();
         if (now == s_last) return;
         ClaudeState was = s_last;
@@ -64,6 +82,12 @@ namespace GLANCE
 
     bool eyebrow(char* buf, size_t n, uint32_t& color)
     {
+        if (alertActive())
+        {
+            snprintf(buf, n, "%s", PC_LINK::alert.text);
+            color = CYBER::RED;
+            return true;
+        }
         ClaudeState s = claudeState();
         if (s == CC_NONE) return false;
         snprintf(buf, n, "%s", _label(s));

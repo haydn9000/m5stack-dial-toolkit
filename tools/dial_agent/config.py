@@ -7,6 +7,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .alerts import AlertsConfig
+
 APP_NAME = "dial-agent"
 
 DEFAULT_CONFIG = """\
@@ -39,6 +41,13 @@ interval = 1       # seconds between checks for changes made on the computer
 # Show whether Claude Code is working, finished, or waiting for you
 # (needs the hooks from `dial-agent hooks install`, done by `install`).
 enabled = true
+
+[alerts]
+# The dial beeps and shows a line on the watch face when a reading crosses
+# one of these; 0 switches an alert off.
+cpu_temp = 90          # degrees C
+gpu_temp = 90          # degrees C
+claude_session = 90    # percent of the 5h session limit
 """
 
 
@@ -79,6 +88,7 @@ class Config:
     sysstats: SourceConfig = field(default_factory=lambda: SourceConfig(True, 2.0))
     volume: SourceConfig = field(default_factory=lambda: SourceConfig(True, 1.0))
     claude_code: SourceConfig = field(default_factory=lambda: SourceConfig(True, 0.5))
+    alerts: AlertsConfig = field(default_factory=AlertsConfig)
 
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
@@ -89,6 +99,7 @@ class Config:
             sysstats=SourceConfig.from_dict(d.get("sysstats", {}), 2.0),
             volume=SourceConfig.from_dict(d.get("volume", {}), 1.0),
             claude_code=SourceConfig.from_dict(d.get("claude_code", {}), 0.5),
+            alerts=AlertsConfig.from_dict(d.get("alerts", {})),
         )
 
     @classmethod

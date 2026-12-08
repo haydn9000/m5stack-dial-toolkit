@@ -22,6 +22,7 @@ import serial
 from serial.tools import list_ports
 
 from .config import Config
+from .alerts import Alerts
 from .sources import Mailbox, build_sources, encode, run_source
 from .state import StateWriter, paused
 
@@ -229,6 +230,7 @@ def run_agent(config: Config, state: StateWriter, stop: threading.Event) -> None
     threads = []
     sources = build_sources(config)
     volume = next((s for s in sources if s.name == "volume"), None)
+    alerts = Alerts(config.alerts)
     for src in sources:
         state.source(src.name, interval=src.interval)
 
@@ -236,7 +238,7 @@ def run_agent(config: Config, state: StateWriter, stop: threading.Event) -> None
             fields = {"last_ok": time.time()} if ok else {"last_error": err or "no data", "last_error_at": time.time()}
             state.source(name, **fields)
 
-        t = threading.Thread(target=run_source, args=(src, mailbox, stop, on_result),
+        t = threading.Thread(target=run_source, args=(src, mailbox, stop, on_result, alerts),
                              name=f"src-{src.name}", daemon=True)
         t.start()
         threads.append(t)
