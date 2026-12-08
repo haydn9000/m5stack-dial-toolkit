@@ -28,6 +28,12 @@ interval = 60      # seconds between polls
 # CPU / RAM / GPU load and temperatures.
 enabled = true
 interval = 2       # seconds between samples
+
+[volume]
+# Keep the Volume app in sync with the computer's output volume, and let
+# the dial set it directly while on USB (no Bluetooth pairing needed).
+enabled = true
+interval = 1       # seconds between checks for changes made on the computer
 """
 
 
@@ -66,6 +72,7 @@ class Config:
     ble: bool = True
     claude: SourceConfig = field(default_factory=lambda: SourceConfig(True, 60.0))
     sysstats: SourceConfig = field(default_factory=lambda: SourceConfig(True, 2.0))
+    volume: SourceConfig = field(default_factory=lambda: SourceConfig(True, 1.0))
 
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
@@ -74,6 +81,7 @@ class Config:
             ble=bool(d.get("ble", True)),
             claude=SourceConfig.from_dict(d.get("claude", {}), 60.0),
             sysstats=SourceConfig.from_dict(d.get("sysstats", {}), 2.0),
+            volume=SourceConfig.from_dict(d.get("volume", {}), 1.0),
         )
 
     @classmethod

@@ -98,11 +98,13 @@ void GUI_BLE_Volume::_draw_gauge(int volume, bool muted)
 }
 
 
-void GUI_BLE_Volume::_draw_status(bool connected)
+void GUI_BLE_Volume::_draw_status(int link)
 {
     CYBER::text(_canvas, "Volume", 120, 50, CYBER::FONT_LABEL(), lerp_color(COL_CYAN, CYBER::WHITE, 0.75f));
-    if (connected)
-        CYBER::chip(_canvas, "Connected", COL_GREEN);
+    if (link == 2)
+        CYBER::chip(_canvas, "USB  in sync", COL_GREEN);
+    else if (link == 1)
+        CYBER::chip(_canvas, "Bluetooth", COL_GREEN);
     else
         CYBER::chip(_canvas, "Waiting for computer", COL_AMBER, true);
 }
@@ -118,11 +120,11 @@ void GUI_BLE_Volume::_draw_center_number(int volume, bool muted)
 }
 
 
-void GUI_BLE_Volume::renderPage(bool connected, int volume, bool muted)
+void GUI_BLE_Volume::renderPage(int link, int volume, bool muted)
 {
     _canvas->fillScreen(CYBER::BG);
     _draw_gauge(volume, muted);
-    _draw_status(connected);
+    _draw_status(link);
     _draw_center_number(volume, muted);
     CYBER::hint(_canvas, muted ? "Press to unmute   Hold to exit"
                                : "Press to mute   Hold to exit");

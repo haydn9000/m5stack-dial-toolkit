@@ -12,6 +12,7 @@ and the flasher can use it.
 """
 from __future__ import annotations
 
+import json
 import logging
 import sys
 import threading
@@ -21,7 +22,7 @@ import serial
 from serial.tools import list_ports
 
 from .config import Config
-from .sources import Mailbox, build_sources, run_source
+from .sources import Mailbox, build_sources, encode, run_source
 from .state import StateWriter, paused
 
 log = logging.getLogger("dial-agent")
@@ -127,13 +128,26 @@ class SerialLink:
         self.ser = ser
         self.port = ser.port
         self.info = info
+        self._rx = b""
 
     def send(self, line: str) -> None:
         self.ser.write(line.encode())
-        # The dial talks back only to hello and the dev remote; drain so the
-        # OS buffer never fills.
-        if self.ser.in_waiting:
-            self.ser.read(self.ser.in_waiting)
+
+    def read_lines(self) -> list[str]:
+        """Complete lines the dial has sent since the last call (commands
+        such as {"setvol":40}; hello replies and dev-remote chatter too)."""
+        n = self.ser.in_waiting
+        if n:
+            self._rx += self.ser.read(n)
+        lines = []
+        while b"\n" in self._rx:
+            raw, self._rx = self._rx.split(b"\n", 1)
+            text = raw.decode("utf-8", "replace").strip()
+            if text:
+                lines.append(text)
+        if len(self._rx) > 4096:      # garbage without newlines: drop it
+            self._rx = b""
+        return lines
 
     def close(self) -> None:
         try:
@@ -173,6 +187,8 @@ def ble_session(mailbox: Mailbox, state: StateWriter, stop: threading.Event,
             state.set(link="ble", port=device.address, detail=None)
             last_usb_check = time.monotonic()
             while client.is_connected and not stop.is_set() and not paused():
+                # BLE is one-way (the dial can't send commands back), so the
+                # Volume app falls back to HID keys there.
                 for line in await asyncio.to_thread(mailbox.take, 1.0):
                     await client.write_gatt_char(BLE_RX_CHAR, line.encode(), response=True)
                     state.set(last_send=time.time())
@@ -191,10 +207,23 @@ def ble_session(mailbox: Mailbox, state: StateWriter, stop: threading.Event,
 
 # ---- Agent loop -----------------------------------------------------------
 
+def parse_command(line: str) -> dict | None:
+    """{"setvol":40} / {"setmute":1} from the dial; anything else -> None."""
+    if not line.startswith("{") or ("setvol" not in line and "setmute" not in line):
+        return None
+    try:
+        cmd = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return cmd if isinstance(cmd, dict) else None
+
+
 def run_agent(config: Config, state: StateWriter, stop: threading.Event) -> None:
     mailbox = Mailbox()
     threads = []
-    for src in build_sources(config):
+    sources = build_sources(config)
+    volume = next((s for s in sources if s.name == "volume"), None)
+    for src in sources:
         state.source(src.name, interval=src.interval)
 
         def on_result(name: str, ok: bool, err: str | None) -> None:
@@ -237,16 +266,36 @@ def run_agent(config: Config, state: StateWriter, stop: threading.Event) -> None
             stop.wait(RESCAN_S)
             continue
 
-        for line in mailbox.take(1.0):
-            try:
+        try:
+            for line in mailbox.take(0.1):
                 link.send(line)
                 state.set(last_send=time.time())
-            except (serial.SerialException, OSError) as e:
-                log.info("USB: %s went away (%s)", link.port, e)
-                link.close()
-                link = None
-                state.set(link="searching", port=None, detail="reconnecting")
-                break
+            # Commands from the dial. Several turns can queue up; only the last
+            # level matters, mute toggles are applied in order.
+            pending: dict = {}
+            for text in link.read_lines():
+                cmd = parse_command(text)
+                if cmd is None:
+                    continue
+                if "setmute" in cmd:
+                    pending.setdefault("mutes", []).append(cmd["setmute"])
+                if "setvol" in cmd:
+                    pending["setvol"] = cmd["setvol"]
+            if pending and volume is not None:
+                cmd = {}
+                if "setvol" in pending:
+                    cmd["setvol"] = pending["setvol"]
+                if "mutes" in pending:
+                    cmd["setmute"] = pending["mutes"][-1]
+                reply = volume.apply(cmd)
+                log.debug("volume: %s -> %s", cmd, reply)
+                if reply is not None:
+                    mailbox.put("volume", encode(reply))
+        except (serial.SerialException, OSError) as e:
+            log.info("USB: %s went away (%s)", link.port, e)
+            link.close()
+            link = None
+            state.set(link="searching", port=None, detail="reconnecting")
 
     if link is not None:
         link.close()

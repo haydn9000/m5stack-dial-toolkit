@@ -7,6 +7,7 @@
     python tools/dial_remote.py COM9 press 900          # long press (exit app)
     python tools/dial_remote.py COM9 mem                # free internal heap
     python tools/dial_remote.py COM9 ble                # NimBLE: connections, advertising
+    python tools/dial_remote.py COM9 "turn 2" "listen 1"  # show what the dial sends back
     python tools/dial_remote.py COM9 "turn 2" "press 100" "shot a.png"
 
 Several commands run in order on one connection; each non-shot command is
@@ -125,6 +126,14 @@ def main():
                         break
             elif parts[0] == "wait":
                 time.sleep(float(parts[1]))
+            elif parts[0] == "listen":
+                # Print whatever the dial sends for N seconds (e.g. the
+                # {"setvol":N} commands the Volume app emits while turned).
+                deadline = time.time() + float(parts[1])
+                while time.time() < deadline:
+                    line = ser.readline()
+                    if line:
+                        print(line.decode(errors="replace").rstrip())
             else:
                 ser.write(("~" + cmd + "\n").encode())
                 ms = int(parts[1]) if parts[0] == "press" else 0

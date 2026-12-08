@@ -35,6 +35,17 @@ namespace PC_LINK
         bool valid = false;
     };
 
+    /* The computer's output volume, reported by dial-agent whenever it
+     * changes (and every few seconds as a heartbeat). While this is fresh
+     * the Volume app shows it and sets the volume through the agent with
+     * sendLine() instead of BLE media keys. */
+    struct HostVolumeData
+    {
+        int  pct   = 0;
+        bool mute  = false;
+        bool valid = false;
+    };
+
     /* GATT service the senders write to. The BLE Volume app shares the one
      * NimBLE stack and must drop this from the advert while it advertises as
      * a keyboard (and PC_LINK puts it back in setActive(true)). */
@@ -46,6 +57,18 @@ namespace PC_LINK
     extern PcStatsData     pcStats;
     extern uint16_t        pcStatsVersion;
     extern uint32_t        pcStatsAtMs;
+    extern HostVolumeData  hostVolume;
+    extern uint16_t        hostVolumeVersion;
+    extern uint32_t        hostVolumeAtMs;
+
+    /* dial-agent is on USB and syncing the volume (a report arrived within
+     * the last HOST_LINK_MS; the agent's heartbeat is 5 s). */
+    constexpr uint32_t HOST_LINK_MS = 12000;
+    bool hostLinked();
+
+    /* Send one JSON line to the agent over USB serial, e.g. {"setvol":42}
+     * or {"setmute":1}. A newline is appended. */
+    void sendLine(const char* json);
 
     /* True while the reading is younger than maxAgeMs. */
     bool fresh(uint32_t atMs, uint32_t maxAgeMs);

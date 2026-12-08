@@ -1,8 +1,15 @@
 /**
  * @file app_ble_volume.h
- * @brief BLE HID volume controller app.
- *        Pairs with a computer/phone as a BLE keyboard and sends
- *        media volume-up/down/mute keys via the rotary encoder.
+ * @brief Volume knob for the computer.
+ *
+ *        With dial-agent on USB (PC_LINK::hostLinked()) the app shows the
+ *        computer's real output volume and sets it directly: a turn sends
+ *        {"setvol":N}, a press {"setmute":0|1}, and the agent reports the
+ *        resulting level back, so the dial and the computer never drift.
+ *
+ *        Otherwise it is a BLE HID keyboard sending media volume-up /
+ *        volume-down / mute keys, with a local estimate of the level (the
+ *        host never reports it back over HID).
  */
 #pragma once
 #include "../app.h"
@@ -51,6 +58,17 @@ namespace MOONCAKE
                    count directly (not readCount()/2) so half-step contact bounce
                    at the extremes can't register a spurious reverse tick. */
                 int64_t _last_raw = 0;
+
+                /* USB mode: which host report we last adopted, and when we last
+                   sent a command (reports in flight from before it are ignored
+                   for a moment so the number doesn't jump back). */
+                uint16_t _seen_host_version = 0xFFFF;
+                uint32_t _last_cmd_ms       = 0;
+                bool     _was_usb           = false;
+
+                void _adopt_host_volume();
+                void _send_volume(int pct);
+                void _send_mute(bool muted);
 
             public:
                 BLE_VOLUME::Data_t _data;
