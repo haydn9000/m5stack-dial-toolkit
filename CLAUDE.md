@@ -94,7 +94,7 @@ src/
         ├── pc_link/                # PC_LINK: host data channel (USB serial + BLE GATT), JSON line parser, {"hello":1} handshake reply, per-source data + version + timestamp (claudeUsage / pcStats / hostVolume), sendLine() for dial→host JSON, hostLinked()
         └── gui_base/               # GUI_Base class with common drawing helpers (MoreMenu::_run_app uses it for sub-apps with a GUI)
 tools/
-├── dial_agent/                     # Host agent package: cli.py (subcommands), config.py (~/.config/dial-agent/config.toml), state.py (state.json + pause flag), link.py (USB discovery/handshake/reconnect, BLE fallback, main loop incl. dial→host commands), sources/ (claude.py, sysstats.py, volume.py with Mac/Windows/Linux backends), autostart.py
+├── dial_agent/                     # Host agent package: cli.py (subcommands), config.py (~/.config/dial-agent/config.toml), state.py (state.json + pause flag), link.py (USB discovery/handshake/reconnect, BLE fallback, main loop incl. dial→host commands), sources/ (claude.py, sysstats.py, mac_sensors.py = Apple silicon temperatures via IOKit HID thermal services with ctypes (no root). M1: named pACC/eACC (CPU) and GPU sensors, averaged. M2+: "PMU tdie1..N" die sensors sorted by index, CPU = mean of the first 4/7, GPU = mean of the rest (8+6 on M5 Pro; verified against phonebox's /api/state on this Mac to ~0.5°C), 3-sample rolling average, volume.py with Mac/Windows/Linux backends), autostart.py
 ├── tests/                          # pytest for the agent's pure parts
 ├── dial_remote.py                  # dev remote host side; pauses/resumes a running dial-agent around its use of the port
 └── gen_tabler_icons.py             # launcher glyph generator

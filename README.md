@@ -22,7 +22,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 **From your computer** (via `dial-agent`)
 
 - **Claude usage**: your Claude Code session (5 h) and weekly (7 d) rate-limit usage with reset countdowns, read from the same login Claude Code uses.
-- **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple GPUs via IOKit, Windows CPU temperature via LibreHardwareMonitor).
+- **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple silicon die sensors via IOKit, Windows CPU temperature via LibreHardwareMonitor).
 - **Volume sync**: the agent reports the computer's output volume and mute state to the dial and applies the levels the dial asks for, so the knob and the computer never drift (macOS via CoreAudio/AppleScript, Windows via pycaw, Linux via PulseAudio/PipeWire `pactl`).
 
 The agent starts at login, finds the dial on USB by itself, reconnects when you unplug and replug it, and falls back to Bluetooth LE when there is no cable. Open an app on the dial and the data is already there.
@@ -126,7 +126,7 @@ Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial
 
 - **Claude usage** reads the rate-limit headers the Anthropic API returns to Claude Code's own OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item Claude Code stores). Sign in to Claude Code once and it works; the poll is a one-token request every 60 s.
 - **Volume** reads and sets the default output device: `osascript` on macOS, `pycaw` on Windows, `pactl` on Linux. Changes are reported when they happen and every 5 s as a heartbeat; the Volume app treats a feed older than 12 s as "no agent" and falls back to Bluetooth HID.
-- **PC stats** uses `psutil` for CPU and RAM. GPU load and temperature come from NVML on NVIDIA cards and from IOKit on Apple silicon (load only). CPU temperature comes from Linux sensors directly; on Windows it needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its WMI provider enabled, otherwise the dial just omits it.
+- **PC stats** uses `psutil` for CPU and RAM. GPU load and temperature come from NVML on NVIDIA cards and from IOKit on Apple silicon. On Apple silicon both temperatures come from the SoC's die sensors, read through IOKit's HID thermal services without root (the M1 family names its CPU and GPU sensors; on M2 and later the lower-numbered die sensors sit in the CPU clusters and the higher-numbered ones in the GPU area, and the agent averages each group, which matches what phonebox shows within about half a degree). CPU temperature comes from Linux sensors directly; on Windows it needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its WMI provider enabled, otherwise the dial just omits it.
 
 ### Troubleshooting
 
