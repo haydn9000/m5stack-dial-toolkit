@@ -23,7 +23,7 @@ def test_reports_on_change_and_heartbeat():
     b = FakeBackend()
     v = HostVolume(backend=b)
     assert v.collect(now=0.0) == {"vol": 40, "mute": 0}
-    assert v.collect(now=1.0) is None                # unchanged, too soon
+    assert v.collect(now=1.0) == {}                  # unchanged, too soon
     b.level = (55, True)
     assert v.collect(now=2.0) == {"vol": 55, "mute": 1}
     assert v.collect(now=8.0) == {"vol": 55, "mute": 1}   # heartbeat
@@ -49,7 +49,7 @@ def test_stale_read_is_dropped_after_a_set():
             return (10, False)
 
     v._backend = RacyBackend()
-    assert v.collect(now=0.0) is None
+    assert v.collect(now=0.0) == {}
 
 
 def test_clamp_and_command_parsing():
