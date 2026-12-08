@@ -38,7 +38,7 @@ Captured from the device's frame buffer with `tools/dial_remote.py`.
 
 | Claude usage | PC stats | Waiting for the agent |
 |:---:|:---:|:---:|
-| <img src="img/screens/claude-usage.png" alt="Claude usage gauge" width="200"> | <img src="img/screens/pc-stats.png" alt="PC stats rows" width="200"> | <img src="img/screens/pc-stats-waiting.png" alt="PC stats waiting for dial-agent" width="200"> |
+| <img src="img/screens/claude-usage.png" alt="Claude usage gauge with the per-model weekly row" width="200"> | <img src="img/screens/pc-stats.png" alt="PC stats rows" width="200"> | <img src="img/screens/pc-stats-waiting.png" alt="PC stats waiting for dial-agent" width="200"> |
 
 | Claude Code status | Burn-rate warning | Alert |
 |:---:|:---:|:---:|

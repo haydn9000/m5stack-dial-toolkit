@@ -82,7 +82,7 @@ original M5Stack port.
   `run` (foreground), `install` / `uninstall` (login autostart), `status`,
   `config`, `pause` / `resume`.
 - **Sources** are small classes with an interval and a `collect()` that
-  returns a dict or `None`: `claude` (60 s; originally the rate-limit
+  returns a dict or `None`: `claude` (every 3 minutes; originally the rate-limit
   headers of a one-token message request, since 2026-12-08 the OAuth
   usage endpoint Claude Code's own /usage screen reads, because an
   enterprise seat's weekly limit is per model and absent from the
