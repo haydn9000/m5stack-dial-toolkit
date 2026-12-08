@@ -278,6 +278,7 @@ void ClaudeUsage::onCreate()
      * PC_LINK (the frame hook drains it), so the first frame shows data. */
     _data.drawn_version = PC_LINK::claudeUsageVersion;
     _data.drawn_fresh   = PC_LINK::fresh(PC_LINK::claudeUsageAtMs, STALE_MS);
+    _data.drawn_cc      = GLANCE::claudeState();
     _data.drawn_ms      = millis();
 
     _render();
@@ -285,14 +286,18 @@ void ClaudeUsage::onCreate()
 
 void ClaudeUsage::onRunning()
 {
-    /* Redraw on new data, when freshness flips, and once a minute while
-     * offline so the "OFFLINE 2m" age keeps counting. */
+    /* Redraw on new data, when the Claude Code state in the header
+     * changes, when freshness flips, and once a minute while offline so
+     * the "OFFLINE 2m" age keeps counting. */
     bool fresh = PC_LINK::fresh(PC_LINK::claudeUsageAtMs, STALE_MS);
+    int  cc    = GLANCE::claudeState();
     if (PC_LINK::claudeUsageVersion != _data.drawn_version || fresh != _data.drawn_fresh ||
+        cc != _data.drawn_cc ||
         (!fresh && PC_LINK::claudeUsage.valid && millis() - _data.drawn_ms > 60000))
     {
         _data.drawn_version = PC_LINK::claudeUsageVersion;
         _data.drawn_fresh   = fresh;
+        _data.drawn_cc      = cc;
         _data.drawn_ms      = millis();
         _render();
     }

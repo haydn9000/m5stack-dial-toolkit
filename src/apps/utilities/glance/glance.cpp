@@ -99,10 +99,11 @@ namespace GLANCE
     {
         ClaudeState s = claudeState();
         if (s == CC_NONE) return false;
-        const char* p = claudeProject();
-        if (s == CC_WORKING && p[0]) snprintf(buf, n, "WORKING: %s", p);
-        else if (s == CC_NEEDS_YOU)  snprintf(buf, n, "NEEDS YOUR INPUT");
-        else                         snprintf(buf, n, "DONE: YOUR TURN");
+        /* The Claude screen's header sits just under the ring where only
+         * ~125 px are clear, so these must stay short (no project name). */
+        if (s == CC_WORKING)        snprintf(buf, n, "WORKING");
+        else if (s == CC_NEEDS_YOU) snprintf(buf, n, "NEEDS YOU");
+        else                        snprintf(buf, n, "DONE");
         color = (s == CC_NEEDS_YOU) ? CYBER::AMBER : (s == CC_DONE ? CYBER::GREEN : CYBER::CYAN);
         return true;
     }
