@@ -22,9 +22,10 @@ port = "auto"
 ble = true
 
 [claude]
-# Claude Code rate-limit usage (session + weekly) from the Anthropic API.
+# Claude Code usage (session + weekly) from the endpoint its /usage screen
+# reads. That endpoint is rate limited: keep the interval at minutes.
 enabled = true
-interval = 60      # seconds between polls
+interval = 180     # seconds between polls
 
 [sysstats]
 # CPU / RAM / GPU load and temperatures.
@@ -84,7 +85,7 @@ class SourceConfig:
 class Config:
     port: str = "auto"
     ble: bool = True
-    claude: SourceConfig = field(default_factory=lambda: SourceConfig(True, 60.0))
+    claude: SourceConfig = field(default_factory=lambda: SourceConfig(True, 180.0))
     sysstats: SourceConfig = field(default_factory=lambda: SourceConfig(True, 2.0))
     volume: SourceConfig = field(default_factory=lambda: SourceConfig(True, 1.0))
     claude_code: SourceConfig = field(default_factory=lambda: SourceConfig(True, 0.5))
@@ -95,7 +96,7 @@ class Config:
         return cls(
             port=str(d.get("port", "auto")) or "auto",
             ble=bool(d.get("ble", True)),
-            claude=SourceConfig.from_dict(d.get("claude", {}), 60.0),
+            claude=SourceConfig.from_dict(d.get("claude", {}), 180.0),
             sysstats=SourceConfig.from_dict(d.get("sysstats", {}), 2.0),
             volume=SourceConfig.from_dict(d.get("volume", {}), 1.0),
             claude_code=SourceConfig.from_dict(d.get("claude_code", {}), 0.5),

@@ -82,9 +82,14 @@ original M5Stack port.
   `run` (foreground), `install` / `uninstall` (login autostart), `status`,
   `config`, `pause` / `resume`.
 - **Sources** are small classes with an interval and a `collect()` that
-  returns a dict or `None`: `claude` (the existing Anthropic rate-limit
-  headers poll, 60 s) and `sysstats` (the existing psutil/NVML collection,
-  2 s). Each runs on its own thread and posts lines to one queue, so a slow
+  returns a dict or `None`: `claude` (60 s; originally the rate-limit
+  headers of a one-token message request, since 2026-12-08 the OAuth
+  usage endpoint Claude Code's own /usage screen reads, because an
+  enterprise seat's weekly limit is per model and absent from the
+  headers; no fallback to the headers, a failed poll keeps the last
+  reading; polled every 3 minutes with phonebox's Retry-After, back-off
+  and refused-token rules, since the endpoint is rate limited) and `sysstats` (the existing
+  psutil/NVML collection, 2 s). Each runs on its own thread and posts lines to one queue, so a slow
   API call never delays the stats feed.
 - **USB discovery**: candidates are serial ports with Espressif's USB VID
   (0x303A). The agent sends `{"hello":1}` and accepts the first port that
@@ -107,7 +112,9 @@ original M5Stack port.
   `[sysstats] enabled / interval`.
 - **Status**: the agent writes `state.json` next to the config every few
   seconds (link, port, per-source last send and last error);
-  `dial-agent status` prints it.
+  `dial-agent status` prints it. A second `run` sees a live pid in it and
+  refuses to start (phonebox uses a mutex): two agents take turns on the
+  port and the stale one's readings win half the time.
 - **Autostart**: macOS launchd agent plist in `~/Library/LaunchAgents`;
   Windows `.vbs` in the user's Startup folder that runs the agent hidden;
   Linux systemd user unit. All point at the resolved `dial-agent`

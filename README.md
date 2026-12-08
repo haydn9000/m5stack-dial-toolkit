@@ -21,7 +21,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 
 **From your computer** (via `dial-agent`)
 
-- **Claude usage**: your Claude Code session (5 h) and weekly (7 d) rate-limit usage with reset countdowns, read from the same login Claude Code uses.
+- **Claude usage**: your Claude Code session (5 h) and weekly (7 d) usage with reset countdowns, read from the same login Claude Code uses. Per-model weekly limits on enterprise seats ("Weekly Fable") are shown as such.
 - **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple silicon die sensors via IOKit, Windows CPU temperature via LibreHardwareMonitor).
 - **Claude Code status**: whether Claude Code is working, finished, or waiting on you, right on the watch face, with a beep when it needs you. Fed by Claude Code's own hooks (installed by `dial-agent install`), so it works for every session on the computer.
 - **Volume sync**: the agent reports the computer's output volume and mute state to the dial and applies the levels the dial asks for, so the knob and the computer never drift (macOS via CoreAudio/AppleScript, Windows via pycaw, Linux via PulseAudio/PipeWire `pactl`).
@@ -115,7 +115,7 @@ ble = true         # fall back to Bluetooth LE when no USB dial is found
 
 [claude]
 enabled = true
-interval = 60      # seconds between API polls
+interval = 180     # seconds between usage polls (the endpoint is rate limited)
 
 [claude_code]
 enabled = true     # session status from Claude Code's hooks
@@ -138,7 +138,7 @@ Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial
 
 ### Data sources
 
-- **Claude usage** reads the rate-limit headers the Anthropic API returns to Claude Code's own OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item Claude Code stores). Sign in to Claude Code once and it works; the poll is a one-token request every 60 s. The agent also measures the pace over the last quarter hour: when the session would hit its limit before the reset, the Claude screen swaps "resets in 2h 14m" for "limit in 38m at this pace" in amber.
+- **Claude usage** asks the same usage endpoint Claude Code's `/usage` screen does, with Claude Code's own OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item Claude Code stores). Sign in to Claude Code once and it works; the poll is one GET every 3 minutes and uses no tokens. Like phonebox, the agent obeys a Retry-After from that endpoint (5 minutes when it gives none), backs off up to 15 minutes on repeated failures, and does not resend a sign-in Anthropic refused until Claude Code has refreshed it (the token is only read here, never refreshed). Enterprise seats often have a per-model weekly limit instead of the plain one; the agent sends the busiest weekly limit and its model name, so the dial's weekly row reads "WEEK / FABLE". If a poll fails the dial keeps its last reading and `dial-agent status` shows the error. The agent also measures the pace over the last quarter hour: when the session would hit its limit before the reset, the Claude screen swaps "resets in 2h 14m" for "limit in 38m at this pace" in amber.
 - **Alerts** fire when CPU or GPU temperature or the Claude session usage crosses the thresholds in `[alerts]`: the dial beeps and the watch face shows the reason ("CPU hot: 92C") for a minute. Each alert fires once and re-arms after the value has dropped five units below its threshold, so a reading hovering at the limit does not nag.
 - **Claude Code status** comes from hooks in `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) that run `dial-agent event`, which writes one small file per session in the agent's config dir. The agent folds those into one state (needs you > working > done) and the dial shows it: the watch face eyebrow says "Claude needs you" / "Claude is working" / "Claude is done", the Claude screen's header names the project, and the dial beeps once when Claude gets blocked on you and once when it finishes a turn. Sessions quiet for two hours are forgotten.
 - **Volume** reads and sets the default output device: `osascript` on macOS, `pycaw` on Windows, `pactl` on Linux. Changes are reported when they happen and every 5 s as a heartbeat; the Volume app treats a feed older than 12 s as "no agent" and falls back to Bluetooth HID.
@@ -147,6 +147,8 @@ Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial
 ### Troubleshooting
 
 - **"Waiting for data" on the dial**: run `dial-agent status`. `link: searching` means no port with Espressif's vendor id was found: check the cable carries data, and on Windows that the USB serial driver installed. `claude … error: …` means the API poll failed; the message says why (no login, token rejected, no network).
+- **Weekly usage shows 0% but Claude Code's `/usage` shows a number**: the agent is an old copy. `dial-agent status` prints the running copy's path; after `git pull`, run `uv tool install . --force` and `dial-agent install` again, which restarts the login item on the new code.
+- **"another dial-agent is already running"**: only one agent can hold the dial's port, so `dial-agent run` refuses to start next to the login item. `dial-agent uninstall` stops that one, or use `dial-agent install` to restart it after an upgrade.
 - **Flashing fails with "port busy"**: `dial-agent pause`, flash, `dial-agent resume`. (`tools/dial_remote.py` pauses and resumes the agent by itself.)
 - **BLE never connects**: the dial only advertises for the agent while Claude Usage or PC Stats is open, and not while the Volume app is open, which uses the same radio as a keyboard.
 - **Volume says "Waiting for computer" on USB**: `dial-agent status` should list a `volume` source; on Linux it needs `pactl`, on Windows `pycaw` (installed with the agent). Over BLE the volume is one-way (HID keys), so the number on the dial is an estimate there.
@@ -237,7 +239,8 @@ One JSON object per line, newline-terminated, written to the dial's USB serial p
 
 ```json
 {"cpu":42,"ct":58,"ram":68,"rb":"8.2/16GB","gpu":15,"gt":61,"gn":"NVIDIA GeForce RTX 4070","ok":true}
-{"s":45,"sr":142,"w":67,"wr":2580,"st":"allowed","srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)","sb":-1,"ok":true}
+{"s":45,"sr":142,"w":67,"wr":2580,"wn":"","st":"allowed","srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)","sb":-1,"ok":true}
+                                    wn: model of a scoped weekly limit ("Fable"), "" for the plain weekly
                                     sb: minutes to the session limit at the current pace, -1 = reset comes first
 {"vol":44,"mute":0}                 host output volume (on change + every 5 s)
 {"cc":2,"ccp":"my-project"}         Claude Code: 0 none, 1 done, 2 working, 3 needs you

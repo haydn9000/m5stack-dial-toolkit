@@ -8,6 +8,7 @@
 #include "../utilities/pc_link/pc_link.h"
 #include "../utilities/glance/glance.h"
 #include <string.h>
+#include <ctype.h>
 
 
 using namespace MOONCAKE::USER_APP;
@@ -223,15 +224,23 @@ void ClaudeUsage::_render()
     }
     c->drawString(line, RING_CX, 132);
 
-    c->drawFastHLine(RING_CX - 60, 151, 120, CYBER::blend(CYBER::BORDER, CYBER::BG, 0.8f));
+    c->drawFastHLine(RING_CX - 68, 151, 136, CYBER::blend(CYBER::BORDER, CYBER::BG, 0.8f));
 
-    /* Weekly block: label left, value right, meter, then its reset. */
+    /* Weekly block: label left, value right, meter, then its reset. An
+     * enterprise seat's weekly limit is per model, so name it ("WEEK /
+     * FABLE") the way Claude Code's own usage screen does. */
     uint32_t wAccent = _weekly_accent();
-    const int WX = RING_CX - 60, WW = 120;
+    const int WX = RING_CX - 68, WW = 136;   // room for "WEEK / FABLE" + "28%"
+    char wl[24] = "WEEK";
+    if (u.weekly_name[0])
+    {
+        snprintf(wl, sizeof(wl), "WEEK / %s", u.weekly_name);
+        for (char* q = wl; *q; q++) *q = toupper((unsigned char)*q);
+    }
     c->setFont(&fonts::Font2);
     c->setTextDatum(textdatum_t::middle_left);
     c->setTextColor(CYBER::SLATE);
-    c->drawString("WEEK", WX, 166);
+    c->drawString(wl, WX, 166);
     char wp[8];
     snprintf(wp, sizeof(wp), "%d%%", (int)(u.weekly_pct + 0.5f));
     c->setTextDatum(textdatum_t::middle_right);

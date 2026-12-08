@@ -1,10 +1,24 @@
-"""Claude Code rate-limit usage (5h session + 7d weekly), read from the
-rate-limit headers the Anthropic API returns to Claude Code's own OAuth
-token. Wire format matches what the dial's PC_LINK parser expects:
+"""Claude Code usage (5h session + 7d weekly), read with Claude Code's own
+OAuth token from the usage endpoint its /usage screen uses (phonebox reads
+the same one). It knows about per-model weekly limits ("Weekly Fable" on
+an enterprise seat), which the rate-limit headers of a message request do
+not carry at all, so the headers are not used: a failed poll raises and
+the dial keeps its last reading.
 
-    {"s":45,"sr":142,"w":67,"wr":2580,"st":"allowed",
+The endpoint is itself rate limited, so (as phonebox does) a healthy poll
+runs every 3 minutes, a 429/503 is obeyed for at least its Retry-After
+(5 minutes when it gives none), other failures back off up to 15 minutes,
+and a token the server refused is not sent again until Claude Code has
+written a new one. The token is only read, never refreshed here: Claude
+Code refreshes it itself. Wire format matches what the dial's PC_LINK
+parser expects:
+
+    {"s":45,"sr":142,"w":67,"wr":2580,"wn":"Fable","st":"allowed",
      "srt":"Resets 3:50pm (EDT)","wrt":"Resets May 18, 8pm (EDT)",
      "sb":38,"ok":true}
+
+"wn" names the model a scoped weekly limit applies to ("" for the plain
+all-models weekly).
 
 "sb" is the burn-rate forecast: minutes until the session hits 100% at the
 pace of the last quarter hour, or -1 when it will not get there before the
@@ -21,22 +35,18 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import hashlib
+from email.utils import parsedate_to_datetime
+
 import httpx
 
 from . import Source
 
 log = logging.getLogger("dial-agent")
 
-API_URL = "https://api.anthropic.com/v1/messages"
-API_BODY = {
-    "model": "claude-haiku-4-5-20251001",
-    "max_tokens": 1,
-    "messages": [{"role": "user", "content": "hi"}],
-}
+USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 API_HEADERS = {
-    "anthropic-version": "2023-06-01",
     "anthropic-beta": "oauth-2025-04-20",
-    "Content-Type": "application/json",
     "User-Agent": "claude-code/2.1.5",
 }
 
@@ -100,36 +110,93 @@ def load_token() -> str | None:
     return None
 
 
-def payload_from_headers(headers, now: float | None = None) -> dict:
+def _reset_minutes(ts: float, now: float) -> int:
+    return max(0, int(round((ts - now) / 60.0)))
+
+
+def _iso_timestamp(value) -> float:
+    """'2026-12-13T04:00:00+00:00' -> epoch seconds; 0 when missing."""
+    try:
+        return datetime.fromisoformat(str(value)).timestamp()
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def payload_from_usage(data: dict, now: float | None = None) -> dict:
+    """Payload from the OAuth usage endpoint's JSON. The `limits` list is
+    what Claude Code's /usage screen shows and is the authority: one
+    "session" entry and, on an enterprise seat, a "weekly_scoped" entry
+    per model instead of the plain `seven_day` bucket. The busiest weekly
+    entry is the one that will bite first, so that is the one sent."""
     now = time.time() if now is None else now
+    limits = [l for l in (data.get("limits") or []) if isinstance(l, dict)]
+    session = next((l for l in limits if l.get("group") == "session"), None)
+    weekly = max((l for l in limits if l.get("group") == "weekly"),
+                 key=lambda l: float(l.get("percent") or 0), default=None)
+    five_hour = data.get("five_hour") or {}
+    seven_day = data.get("seven_day") or {}
 
-    def hdr(name: str, default: str = "0") -> str:
-        return headers.get(name, default)
-
-    def reset_minutes(ts: str) -> int:
+    def pct(value) -> int:
         try:
-            return max(0, int(round((float(ts) - now) / 60.0)))
-        except ValueError:
+            return max(0, int(round(float(value))))
+        except (ValueError, TypeError):
             return 0
 
-    def pct(util: str) -> int:
-        try:
-            return int(round(float(util) * 100))
-        except ValueError:
-            return 0
-
-    sr = hdr("anthropic-ratelimit-unified-5h-reset")
-    wr = hdr("anthropic-ratelimit-unified-7d-reset")
+    s = pct(session["percent"] if session else five_hour.get("utilization"))
+    w = pct(weekly["percent"] if weekly else seven_day.get("utilization"))
+    sr = _iso_timestamp(session.get("resets_at") if session else five_hour.get("resets_at"))
+    wr = _iso_timestamp(weekly.get("resets_at") if weekly else seven_day.get("resets_at"))
+    limited = s >= 100 or bool(five_hour.get("locked_reason"))
+    model = ((weekly or {}).get("scope") or {}).get("model") or {}
     return {
-        "s": pct(hdr("anthropic-ratelimit-unified-5h-utilization")),
-        "sr": reset_minutes(sr),
-        "w": pct(hdr("anthropic-ratelimit-unified-7d-utilization")),
-        "wr": reset_minutes(wr),
-        "st": hdr("anthropic-ratelimit-unified-5h-status", "unknown"),
-        "srt": format_reset_time(sr),
-        "wrt": format_reset_time(wr),
+        "s": s,
+        "sr": _reset_minutes(sr, now) if sr else 0,
+        "w": w,
+        "wr": _reset_minutes(wr, now) if wr else 0,
+        "wn": str(model.get("display_name") or "")[:12],
+        "st": "limited" if limited else "allowed",
+        "srt": format_reset_time(str(sr)),
+        "wrt": format_reset_time(str(wr)),
         "ok": True,
     }
+
+
+HEALTHY_INTERVAL_S = 180.0      # phonebox's cadence for this endpoint
+LIMITED_MIN_WAIT_S = 300.0      # a 429 without Retry-After waits this long
+MAX_BACKOFF_S = 900.0
+REFUSED_RECHECK_S = 60.0        # how often a refused sign-in is re-read
+MAX_WAIT_S = 3600.0
+
+
+def retry_after_seconds(value: str | None) -> float | None:
+    """Retry-After as seconds or an HTTP date; None when absent/unreadable."""
+    if not value:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        return max(0.0, parsedate_to_datetime(value).timestamp() - time.time())
+    except (TypeError, ValueError):
+        return None
+
+
+def next_delay(interval: float, failures: int, retry_after: float | None) -> float:
+    """phonebox's ClaudeDelay: the usual interval when healthy; otherwise
+    an exponential back-off (1, 2, 4 ... 15 min, scaled to the interval),
+    or a little past the server's Retry-After if that is longer."""
+    if failures <= 0:
+        return interval
+    backoff = min(MAX_BACKOFF_S, interval / HEALTHY_INTERVAL_S * 60.0 * 2 ** (min(failures, 10) - 1))
+    if retry_after is None:
+        return backoff
+    wait = min(retry_after, MAX_WAIT_S) + 5.0
+    return max(wait, backoff)
+
+
+def _fingerprint(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()[:12]
 
 
 PACE_WINDOW_S = 15 * 60     # history the pace is measured over
@@ -162,26 +229,40 @@ class Pace:
 class ClaudeUsage(Source):
     name = "claude"
 
-    def __init__(self, interval: float = 60.0):
+    def __init__(self, interval: float = HEALTHY_INTERVAL_S):
         self.interval = interval
-        self._token: str | None = None
-        self._warned = False
         self._pace = Pace()
+        self._failures = 0
+        self._retry_after: float | None = None
+        self._refused: str | None = None    # fingerprint of a token the server rejected
+
+    def delay(self) -> float:
+        if self._refused is not None:
+            return REFUSED_RECHECK_S
+        return next_delay(self.interval, self._failures, self._retry_after)
 
     def collect(self) -> dict | None:
-        token = load_token() or self._token
+        token = load_token()
         if not token:
-            if not self._warned:
-                log.warning("claude: no Claude Code login found (sign in to Claude Code first)")
-                self._warned = True
-            return None
-        self._token = token
+            raise RuntimeError("no Claude Code sign-in found; run `claude` and sign in")
+        if self._refused == _fingerprint(token):
+            raise RuntimeError("Anthropic refused the sign-in; it will refresh when Claude Code runs")
+        self._refused = None
         headers = {**API_HEADERS, "Authorization": f"Bearer {token}"}
-        resp = httpx.post(API_URL, json=API_BODY, headers=headers, timeout=15)
+        resp = httpx.get(USAGE_URL, headers=headers, timeout=15)
+        if resp.status_code in (429, 503):
+            self._failures += 1
+            self._retry_after = retry_after_seconds(resp.headers.get("Retry-After")) or LIMITED_MIN_WAIT_S
+            raise RuntimeError(f"Anthropic is limiting usage checks (HTTP {resp.status_code}); "
+                               f"next try in {int(self.delay() // 60)}m")
         if resp.status_code == 401:
-            raise RuntimeError("token rejected (401); will reload it next poll")
-        if resp.status_code not in (200, 429):
-            raise RuntimeError(f"unexpected HTTP {resp.status_code}")
-        payload = payload_from_headers(resp.headers)
+            self._refused = _fingerprint(token)
+            raise RuntimeError("Anthropic refused the sign-in (401); it will refresh when Claude Code runs")
+        if resp.status_code != 200:
+            self._failures += 1
+            self._retry_after = None
+            raise RuntimeError(f"usage endpoint HTTP {resp.status_code}")
+        self._failures, self._retry_after = 0, None
+        payload = payload_from_usage(resp.json())
         payload["sb"] = self._pace.add(payload["s"], payload["sr"], time.monotonic())
         return payload

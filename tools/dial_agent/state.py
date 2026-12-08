@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -39,6 +40,29 @@ def resume() -> None:
 
 def paused() -> bool:
     return pause_path().exists()
+
+
+def other_instance(state: dict | None = None, now: float | None = None,
+                   pid_alive=None) -> str | None:
+    """Describes a dial-agent already running (from the state file it keeps
+    writing), or None. Two agents fight over the dial's port and the one
+    that is out of date wins half the time, so `run` refuses to start."""
+    state = read_state() if state is None else state
+    if not state:
+        return None
+    pid = state.get("pid")
+    if not pid or pid == os.getpid():
+        return None
+    now = time.time() if now is None else now
+    if now - float(state.get("updated") or 0) > 10:
+        return None
+    if pid_alive is None:
+        import psutil
+        pid_alive = psutil.pid_exists
+    if not pid_alive(pid):
+        return None
+    exe = state.get("exe")
+    return f"pid {pid}" + (f", {exe}" if exe else "")
 
 
 def read_state() -> dict | None:
@@ -80,6 +104,7 @@ class StateWriter:
         with self._lock:
             self._data["updated"] = now
             self._data["pid"] = os.getpid()
+            self._data["exe"] = sys.argv[0]
             text = json.dumps(self._data, indent=1)
         self._last_flush = now
         try:
