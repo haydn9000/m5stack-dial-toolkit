@@ -77,21 +77,35 @@ class LinuxBackend(VolumeBackend):
 
 class WindowsBackend(VolumeBackend):
     """pycaw's IAudioEndpointVolume on the default render device. COM objects
-    are apartment-bound, so each thread that calls in gets its own."""
+    are apartment-bound, so each thread that calls in initialises COM and gets
+    its own. The endpoint is re-fetched every REFRESH_S so a change of default
+    device (headphones plugged in) is followed, like the Mac backend does."""
+
+    REFRESH_S = 5.0
 
     def __init__(self):
         self._local = threading.local()
 
     def _ep(self):
+        import time
+        now = time.monotonic()
         ep = getattr(self._local, "ep", None)
-        if ep is None:
-            from ctypes import POINTER, cast
-            from comtypes import CLSCTX_ALL
+        if ep is None or now - self._local.at > self.REFRESH_S:
+            import comtypes
             from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+            if not getattr(self._local, "com", False):
+                # Only the main thread is initialised by comtypes itself;
+                # the source and link-loop threads must do it themselves.
+                comtypes.CoInitialize()
+                self._local.com = True
             speakers = AudioUtilities.GetSpeakers()
-            iface = speakers.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            ep = cast(iface, POINTER(IAudioEndpointVolume))
+            if hasattr(speakers, "EndpointVolume"):
+                ep = speakers.EndpointVolume          # pycaw >= 20240316 (AudioDevice wrapper)
+            else:
+                iface = speakers.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None)
+                ep = iface.QueryInterface(IAudioEndpointVolume)
             self._local.ep = ep
+            self._local.at = now
         return ep
 
     def get(self):
@@ -173,10 +187,10 @@ class HostVolume(Source):
             return None
         with self._lock:
             if gen != self._gen:
-                return None            # a set happened meanwhile; its reply is fresher
+                return {}              # a set happened meanwhile; its reply is fresher
             changed = level != self._last
             if not changed and now - self._last_sent_at < HEARTBEAT_S:
-                return None
+                return {}              # read fine, nothing new (None counts as an error)
             self._last = level
             self._last_sent_at = now
         return self.payload(level)

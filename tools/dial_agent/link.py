@@ -107,7 +107,13 @@ def find_dial(config: Config) -> tuple[serial.Serial, dict] | None:
         except (serial.SerialException, OSError) as e:
             log.debug("%s: cannot open (%s)", dev, e)
             continue
-        info = handshake(ser)
+        try:
+            info = handshake(ser)
+        except (serial.SerialException, OSError) as e:
+            # e.g. a write timeout while the dial is still booting
+            log.debug("%s: handshake failed (%s)", dev, e)
+            ser.close()
+            continue
         if info:
             for other in silent:
                 other.close()

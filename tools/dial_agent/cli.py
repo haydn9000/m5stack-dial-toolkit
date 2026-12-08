@@ -33,6 +33,33 @@ def _setup_logging(verbose: bool) -> None:
     except OSError:
         pass
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    _log_crashes()
+
+
+def _log_crashes() -> None:
+    """Started at login or by `install`, the agent's stderr goes nowhere, so a
+    crash would vanish without a trace. Send uncaught exceptions (any thread)
+    to the log, and native faults (segfaults in a C extension) to crash.log."""
+    def excepthook(exc_type, exc, tb):
+        log.critical("uncaught exception; agent exiting", exc_info=(exc_type, exc, tb))
+
+    def thread_excepthook(a):
+        log.critical("uncaught exception in thread %s", a.thread.name if a.thread else "?",
+                     exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+
+    sys.excepthook = excepthook
+    threading.excepthook = thread_excepthook
+    try:
+        import faulthandler
+        # Kept open for the life of the process: faulthandler writes to the fd.
+        global _crash_file
+        _crash_file = open(config_dir() / "crash.log", "a", encoding="utf-8")  # noqa: SIM115
+        faulthandler.enable(_crash_file)
+    except OSError:
+        pass
+
+
+_crash_file = None
 
 
 def cmd_run(args) -> int:

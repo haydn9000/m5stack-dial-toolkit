@@ -97,7 +97,7 @@ def main():
         sys.exit(1)
     port, args = sys.argv[1], sys.argv[2:]
     # Either one command split across argv ("shot out.png") or several quoted.
-    cmds = [" ".join(args)] if " " not in args[0] else args
+    cmds = args if any(" " in a for a in args) else [" ".join(args)]
     with agent_paused(), open_port(port) as ser:
         time.sleep(0.1)
         for cmd in cmds:
