@@ -7,11 +7,16 @@ and `powermetrics` needs sudo, so this is the only agent-friendly source.
 Sensor names differ per chip generation:
   M1 family : "pACC MTR Temp Sensor0" / "eACC MTR Temp Sensor0" (CPU
               performance / efficiency clusters), "GPU MTR Temp Sensor0"
-  M2 and up : "PMU tdie1" .. "PMU tdieN" die sensors (CPU and GPU areas,
-              unnamed), plus "PMU tdev*" / "PMU tcal" calibration values
-              that are not temperatures
-So: CPU = hottest CPU/die sensor, GPU = hottest GPU-named sensor if any
-(there is none on M2 and later, so the dial shows no GPU temperature there).
+  M2 and up : "PMU tdie1" .. "PMU tdieN" die sensors, unnamed, plus
+              "PMU tdev*" / "PMU tcal" calibration values that are not
+              temperatures.
+M1: CPU = mean of the CPU-named sensors, GPU = mean of the GPU-named ones.
+M2 and later: the lower-numbered die sensors sit in the CPU clusters (they
+run hotter and swing with load) and the higher-numbered ones in the GPU
+area, so CPU = mean of the first 4/7 of them and GPU = mean of the rest.
+On an M5 Pro (14 sensors: 8 + 6) this tracks what phonebox reports within
+about half a degree. Readings are averaged over the last few samples, as
+single die sensors jump several degrees between seconds.
 """
 from __future__ import annotations
 
@@ -20,12 +25,17 @@ import ctypes.util
 import logging
 import re
 import sys
+from collections import deque
+from statistics import mean
 from ctypes import c_bool, c_char_p, c_double, c_int, c_int64, c_long, c_uint32, c_void_p
 
 log = logging.getLogger("dial-agent")
 
-CPU_NAME = re.compile(r"^(PMU tdie\d+|pACC MTR Temp Sensor\d*|eACC MTR Temp Sensor\d*|SOC MTR Temp Sensor\d*)$")
+DIE_NAME = re.compile(r"^PMU tdie(\d+)$")
+CPU_NAME = re.compile(r"^(pACC MTR Temp Sensor\d*|eACC MTR Temp Sensor\d*|SOC MTR Temp Sensor\d*)$")
 GPU_NAME = re.compile(r"^GPU MTR Temp Sensor\d*$")
+CPU_SHARE_OF_DIE = 4 / 7      # 8 of the M5 Pro's 14 die sensors
+SMOOTH_SAMPLES = 3
 
 kCFStringEncodingUTF8 = 0x08000100
 kCFNumberSInt64Type = 4
@@ -35,6 +45,9 @@ kHIDUsage_AppleVendor_TemperatureSensor = 5
 
 
 def classify(name: str) -> str | None:
+    """"cpu" / "gpu" for the M1 family's named sensors, "die" for M2+."""
+    if DIE_NAME.match(name):
+        return "die"
     if CPU_NAME.match(name):
         return "cpu"
     if GPU_NAME.match(name):
@@ -42,16 +55,28 @@ def classify(name: str) -> str | None:
     return None
 
 
-def aggregate(readings: list[tuple[str, float]]) -> tuple[int, int]:
-    """(cpu, gpu) in whole degrees, -1 where there is no usable sensor.
-    Readings outside 0..130 are calibration values or dead sensors."""
-    best = {"cpu": -1.0, "gpu": -1.0}
+def aggregate(readings: list[tuple[str, float]]) -> tuple[float, float]:
+    """(cpu, gpu) in °C, -1.0 where there is no usable sensor. Readings
+    outside 0..130 are calibration values or dead sensors. A sensor can
+    appear several times (one service per reading channel); all count."""
+    groups: dict[str, list[float]] = {"cpu": [], "gpu": []}
+    die: dict[int, list[float]] = {}
     for name, value in readings:
+        if not 0.0 < value < 130.0:
+            continue
         kind = classify(name)
-        if kind and 0.0 < value < 130.0 and value > best[kind]:
-            best[kind] = value
-    return (round(best["cpu"]) if best["cpu"] >= 0 else -1,
-            round(best["gpu"]) if best["gpu"] >= 0 else -1)
+        if kind == "die":
+            die.setdefault(int(DIE_NAME.match(name).group(1)), []).append(value)
+        elif kind:
+            groups[kind].append(value)
+    if die and not groups["cpu"]:
+        ordered = [mean(die[i]) for i in sorted(die)]
+        n_cpu = max(1, round(len(ordered) * CPU_SHARE_OF_DIE))
+        groups["cpu"] = ordered[:n_cpu]
+        if not groups["gpu"] and len(ordered) > n_cpu:
+            groups["gpu"] = ordered[n_cpu:]
+    return (mean(groups["cpu"]) if groups["cpu"] else -1.0,
+            mean(groups["gpu"]) if groups["gpu"] else -1.0)
 
 
 class MacTemps:
@@ -107,6 +132,7 @@ class MacTemps:
         self._count = CF.CFArrayGetCount(self._services) if self._services else 0
         # Only the sensors we care about are polled afterwards.
         self._wanted: list[tuple[int, str]] = []
+        self._history: deque[tuple[float, float]] = deque(maxlen=SMOOTH_SAMPLES)
         for i in range(self._count):
             name = self._name(CF.CFArrayGetValueAtIndex(self._services, i))
             if classify(name):
@@ -141,5 +167,12 @@ class MacTemps:
         return out
 
     def read(self) -> tuple[int, int]:
-        """(cpu_temp, gpu_temp) in °C, -1 when unavailable."""
-        return aggregate(self.readings())
+        """(cpu_temp, gpu_temp) in whole °C, -1 when unavailable, averaged
+        over the last SMOOTH_SAMPLES reads."""
+        self._history.append(aggregate(self.readings()))
+
+        def smooth(idx: int) -> int:
+            vals = [h[idx] for h in self._history if h[idx] >= 0]
+            return round(mean(vals)) if vals else -1
+
+        return smooth(0), smooth(1)
