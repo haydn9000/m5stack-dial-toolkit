@@ -5,7 +5,8 @@
 
 -1 means "not available" for ct / gpu / gt; gn is "" when there is no GPU
 the agent can read. GPU numbers come from NVML (NVIDIA) or, on macOS, from
-IOKit's accelerator statistics.
+IOKit's accelerator statistics; macOS temperatures come from the SoC's
+HID thermal sensors (see mac_sensors.py).
 """
 from __future__ import annotations
 
@@ -33,14 +34,21 @@ class SysStats(Source):
         self._gpu_handle = None
         self._gpu_name = ""
         self._wmi = None
+        self._mac_temps = None
 
     # ---- setup ---------------------------------------------------------
 
     def start(self) -> None:
         psutil.cpu_percent(interval=None)   # prime the delta counter
         self._init_nvidia()
-        if sys.platform == "darwin" and self._gpu_handle is None:
-            self._init_mac_gpu_name()
+        if sys.platform == "darwin":
+            if self._gpu_handle is None:
+                self._init_mac_gpu_name()
+            try:
+                from .mac_sensors import MacTemps
+                self._mac_temps = MacTemps()
+            except Exception as e:  # noqa: BLE001
+                log.info("sysstats: no Apple silicon temperature sensors (%s)", e)
         if sys.platform == "win32":
             self._init_wmi()
 
@@ -91,6 +99,11 @@ class SysStats(Source):
     # ---- readings ------------------------------------------------------
 
     def cpu_temp(self) -> int:
+        if self._mac_temps is not None:
+            try:
+                return self._mac_temps.read()[0]
+            except Exception:  # noqa: BLE001
+                return -1
         if self._wmi is not None:
             try:
                 for s in self._wmi.Sensor():
@@ -117,15 +130,21 @@ class SysStats(Source):
             except Exception:  # noqa: BLE001
                 return -1, -1
         if sys.platform == "darwin":
+            temp = -1
+            if self._mac_temps is not None:
+                try:
+                    temp = self._mac_temps.read()[1]
+                except Exception:  # noqa: BLE001
+                    temp = -1
             try:
                 out = subprocess.check_output(
                     ["ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"],
                     text=True, stderr=subprocess.DEVNULL, timeout=3,
                 )
                 m = re.search(r'"Device Utilization %"\s*=\s*(\d+)', out)
-                return (int(m.group(1)), -1) if m else (-1, -1)
+                return (int(m.group(1)), temp) if m else (-1, temp)
             except Exception:  # noqa: BLE001
-                return -1, -1
+                return -1, temp
         return -1, -1
 
     def ram_used(self, vm) -> int:
