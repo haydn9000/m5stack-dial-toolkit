@@ -11,7 +11,7 @@ import time
 
 from . import __version__
 from .config import config_dir, config_path, ensure_config_file, load_config
-from .state import StateWriter, pause, read_state, resume
+from .state import StateWriter, other_instance, pause, read_state, resume
 
 log = logging.getLogger("dial-agent")
 
@@ -66,6 +66,11 @@ def cmd_run(args) -> int:
     from .link import run_agent
 
     _setup_logging(args.verbose)
+    other = other_instance()
+    if other:
+        log.error("another dial-agent is already running (%s); stop it first "
+                  "(`dial-agent uninstall`, or kill that pid)", other)
+        return 2
     config = load_config()
     log.info("dial-agent %s starting (config: %s)", __version__, config_path())
     state = StateWriter()

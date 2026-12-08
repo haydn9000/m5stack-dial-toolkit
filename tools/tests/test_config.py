@@ -7,7 +7,7 @@ def test_default_config_text_parses_to_defaults():
     c = Config.from_toml(DEFAULT_CONFIG)
     assert c == Config()
     assert c.port == "auto" and c.ble is True
-    assert c.claude.interval == 60 and c.sysstats.interval == 2
+    assert c.claude.interval == 180 and c.sysstats.interval == 2
 
 
 def test_partial_config_fills_defaults():
@@ -15,7 +15,7 @@ def test_partial_config_fills_defaults():
     assert c.port == "COM9"
     assert c.ble is True
     assert c.sysstats.interval == 5 and c.sysstats.enabled
-    assert c.claude.interval == 60
+    assert c.claude.interval == 180
 
 
 def test_ensure_config_file_writes_defaults_once(tmp_path: Path):

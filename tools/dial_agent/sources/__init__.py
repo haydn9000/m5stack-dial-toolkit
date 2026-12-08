@@ -27,6 +27,11 @@ class Source:
     def collect(self) -> dict | None:
         raise NotImplementedError
 
+    def delay(self) -> float:
+        """Seconds to wait before the next collect(); a source that is being
+        rate limited or has failed repeatedly returns more than interval."""
+        return self.interval
+
 
 class Mailbox:
     """Latest line per source. Telemetry is only interesting fresh, so a
@@ -69,15 +74,23 @@ def run_source(source: Source, mailbox: Mailbox, stop: threading.Event,
         source.start()
     except Exception as e:  # noqa: BLE001 - a source must never kill the agent
         log.warning("%s: setup failed: %s", source.name, e)
+    last_error: str | None = None
     while not stop.is_set():
         t0 = time.monotonic()
         try:
             payload = source.collect()
         except Exception as e:  # noqa: BLE001
-            log.warning("%s: %s", source.name, e)
+            # The same failure poll after poll (offline, rate limited) is
+            # logged once; status shows it for as long as it lasts.
+            if str(e) != last_error:
+                log.warning("%s: %s", source.name, e)
+            last_error = str(e)
             payload = None
             on_result(source.name, False, str(e))
         else:
+            if last_error is not None:
+                log.info("%s: ok again", source.name)
+            last_error = None
             # None means "nothing new to send" for change-reporting sources
             # (volume, claude_code); only an exception counts as an error.
             if payload:
@@ -85,7 +98,7 @@ def run_source(source: Source, mailbox: Mailbox, stop: threading.Event,
                 for i, msg in enumerate(alerts.check(source.name, payload) if alerts else ()):
                     mailbox.put(f"alert{i}", encode({"alert": msg}))
             on_result(source.name, True, None)
-        stop.wait(max(0.0, source.interval - (time.monotonic() - t0)))
+        stop.wait(max(0.0, source.delay() - (time.monotonic() - t0)))
 
 
 def build_sources(config: Config) -> list[Source]:

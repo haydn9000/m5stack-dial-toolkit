@@ -20,6 +20,9 @@ namespace PC_LINK
         /* "sb": minutes until the session hits 100% at the current pace,
          * -1 when it will not get there before the reset. */
         int   session_limit_mins = -1;
+        /* "wn": model a scoped weekly limit applies to ("Fable"), "" for
+         * the plain all-models weekly. */
+        char  weekly_name[16]    = "";
         char  status[16]         = "unknown";
         char  session_reset_str[56] = "";
         char  weekly_reset_str[56]  = "";

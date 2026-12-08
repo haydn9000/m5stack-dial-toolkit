@@ -3,28 +3,8 @@ import time
 from datetime import datetime
 
 from dial_agent.sources import Mailbox, Source, run_source
-from dial_agent.sources.claude import format_reset_time, payload_from_headers, token_from_blob
+from dial_agent.sources.claude import format_reset_time, payload_from_usage, token_from_blob
 from dial_agent.sources.sysstats import SysStats
-
-
-def test_claude_payload_from_headers():
-    now = 1_000_000.0
-    h = {
-        "anthropic-ratelimit-unified-5h-utilization": "0.451",
-        "anthropic-ratelimit-unified-5h-reset": str(now + 142 * 60),
-        "anthropic-ratelimit-unified-7d-utilization": "0.67",
-        "anthropic-ratelimit-unified-7d-reset": str(now + 2580 * 60),
-        "anthropic-ratelimit-unified-5h-status": "allowed",
-    }
-    p = payload_from_headers(h, now=now)
-    assert p["s"] == 45 and p["sr"] == 142 and p["w"] == 67 and p["wr"] == 2580
-    assert p["st"] == "allowed" and p["ok"] is True
-    assert p["srt"].startswith("Resets ") and p["wrt"].startswith("Resets ")
-
-
-def test_claude_payload_missing_headers_is_safe():
-    p = payload_from_headers({}, now=0)
-    assert p["s"] == 0 and p["sr"] == 0 and p["st"] == "unknown" and p["srt"] == ""
 
 
 def test_format_reset_time_today_vs_later():
@@ -82,3 +62,47 @@ def test_run_source_posts_lines_until_stopped():
     t.join(1)
     assert lines and lines[0].startswith('{"n":')
     assert results and results[0][1] is True
+
+
+def test_claude_payload_from_usage_uses_scoped_weekly_limit():
+    """Enterprise seats have no plain seven_day bucket: the weekly limit is a
+    per-model entry in limits[] (the Claude Code /usage screen shows it as
+    "Weekly Fable")."""
+    now = datetime(2026, 12, 8, 10, 0).timestamp()
+    data = {
+        "five_hour": {"utilization": 2.0, "resets_at": "2026-12-08T16:10:00+00:00", "locked_reason": None},
+        "seven_day": None,
+        "limits": [
+            {"kind": "session", "group": "session", "percent": 2, "severity": "normal",
+             "resets_at": "2026-12-08T16:10:00+00:00", "scope": None, "is_active": False},
+            {"kind": "weekly_scoped", "group": "weekly", "percent": 27, "severity": "normal",
+             "resets_at": "2026-12-13T04:00:00+00:00",
+             "scope": {"model": {"id": None, "display_name": "Fable"}}, "is_active": True},
+        ],
+    }
+    p = payload_from_usage(data, now=now)
+    assert p["s"] == 2 and p["w"] == 27 and p["st"] == "allowed" and p["ok"] is True
+    assert p["wn"] == "Fable"
+    assert p["sr"] == round((datetime.fromisoformat("2026-12-08T16:10:00+00:00").timestamp() - now) / 60)
+    assert p["wr"] == round((datetime.fromisoformat("2026-12-13T04:00:00+00:00").timestamp() - now) / 60)
+    assert p["srt"].startswith("Resets ") and p["wrt"].startswith("Resets ")
+
+
+def test_claude_payload_from_usage_plain_buckets_and_limited():
+    now = 1_000_000.0
+    data = {
+        "five_hour": {"utilization": 100.0, "resets_at": "2026-12-08T16:10:00+00:00", "locked_reason": "limit"},
+        "seven_day": {"utilization": 67.4, "resets_at": "2026-12-13T04:00:00+00:00"},
+        "limits": [],
+    }
+    p = payload_from_usage(data, now=now)
+    assert p["s"] == 100 and p["w"] == 67 and p["st"] == "limited" and p["wn"] == ""
+
+
+def test_claude_payload_from_usage_picks_the_busiest_weekly_limit():
+    data = {"limits": [
+        {"kind": "weekly", "group": "weekly", "percent": 10, "resets_at": "2026-12-13T04:00:00+00:00"},
+        {"kind": "weekly_scoped", "group": "weekly", "percent": 55, "resets_at": "2026-12-13T04:00:00+00:00"},
+    ]}
+    p = payload_from_usage(data, now=0)
+    assert p["w"] == 55 and p["s"] == 0 and p["st"] == "allowed"

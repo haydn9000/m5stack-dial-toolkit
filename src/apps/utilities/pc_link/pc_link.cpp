@@ -91,6 +91,15 @@ namespace PC_LINK
         p = strstr(json, "\"sb\":");
         claudeUsage.session_limit_mins = p ? atoi(p + 5) : -1;
 
+        claudeUsage.weekly_name[0] = '\0';
+        p = strstr(json, "\"wn\":\"");
+        if (p) {
+            p += 6;
+            int k = 0;
+            while (*p && *p != '"' && k < (int)sizeof(claudeUsage.weekly_name) - 1) claudeUsage.weekly_name[k++] = *p++;
+            claudeUsage.weekly_name[k] = '\0';
+        }
+
         p = strstr(json, "\"st\":\"");
         if (!p) return false;
         p += 6;
