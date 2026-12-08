@@ -39,7 +39,7 @@ namespace GLANCE
      * worth saying. */
     bool eyebrow(char* buf, size_t n, uint32_t& color);
 
-    /* Line for the Claude Usage header ("Claude is working"...); false
-     * when no live session. */
+    /* Short line for the Claude Usage header ("WORKING" / "NEEDS YOU" /
+     * "DONE"); false when no live session. */
     bool headline(char* buf, size_t n, uint32_t& color);
 }

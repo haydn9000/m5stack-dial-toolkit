@@ -25,6 +25,7 @@ namespace MOONCAKE
 
                 uint16_t drawn_version = 0;
                 bool     drawn_fresh   = false;
+                int  drawn_cc    = 0;       // GLANCE::claudeState() last drawn (header line)
                 uint32_t drawn_ms      = 0;
             };
         }
