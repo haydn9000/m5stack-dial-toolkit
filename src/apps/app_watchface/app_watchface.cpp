@@ -8,6 +8,7 @@
  */
 #include "app_watchface.h"
 #include "../common_define.h"
+#include "../utilities/glance/glance.h"
 #include "../utilities/cyber_ui/cyber_ui.hpp"
 #include "../utilities/time_sync/time_sync.h"
 #include <math.h>
@@ -207,16 +208,25 @@ void Watchface::_render_time(float sec_float)
     wf_rim(c, sec_float, accent);
     wf_sweep_head(c, sec_float, hand_accent);    // over the rim
 
-    /* Eyebrow: amber "Top of the hour" at :00, otherwise the time-sync
-     * status so a drifting clock is visible at a glance. */
-    if (_data.now.tm_min == 0)
-        wf_text(c, "Top of the hour", 58, CYBER::AMBER);
-    else
+    /* Eyebrow, most important first: Claude waiting on you; a clock that
+     * isn't synced; what Claude Code is up to; "Top of the hour" at :00;
+     * otherwise the time-sync status. */
     {
+        char line[32];
+        uint32_t col;
         char sync[32];
         bool fresh = TIME_SYNC::statusLine(sync, sizeof(sync));
-        wf_text(c, sync, 58, fresh ? CYBER::blend(CYBER::GREEN, CYBER::BG, 0.75f)
-                                   : CYBER::blend(CYBER::SLATE, CYBER::BG, 0.75f));
+        bool claude = GLANCE::eyebrow(line, sizeof(line), col);
+        if (claude && GLANCE::claudeState() == GLANCE::CC_NEEDS_YOU)
+            wf_text(c, line, 58, col);
+        else if (!fresh)
+            wf_text(c, sync, 58, CYBER::blend(CYBER::SLATE, CYBER::BG, 0.75f));
+        else if (claude)
+            wf_text(c, line, 58, col);
+        else if (_data.now.tm_min == 0)
+            wf_text(c, "Top of the hour", 58, CYBER::AMBER);
+        else
+            wf_text(c, sync, 58, CYBER::blend(CYBER::GREEN, CYBER::BG, 0.75f));
     }
 
     /* Centre HH:MM (Font7); colon blinks on the half-second.

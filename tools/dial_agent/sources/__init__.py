@@ -74,11 +74,12 @@ def run_source(source: Source, mailbox: Mailbox, stop: threading.Event,
             log.warning("%s: %s", source.name, e)
             payload = None
             on_result(source.name, False, str(e))
-        if payload:
-            mailbox.put(source.name, encode(payload))
+        else:
+            # None means "nothing new to send" for change-reporting sources
+            # (volume, claude_code); only an exception counts as an error.
+            if payload:
+                mailbox.put(source.name, encode(payload))
             on_result(source.name, True, None)
-        elif payload is None:
-            on_result(source.name, False, None)
         stop.wait(max(0.0, source.interval - (time.monotonic() - t0)))
 
 
@@ -86,6 +87,7 @@ def build_sources(config: Config) -> list[Source]:
     from .claude import ClaudeUsage
     from .sysstats import SysStats
     from .volume import HostVolume
+    from .claude_code import ClaudeCode
 
     sources: list[Source] = []
     if config.sysstats.enabled:
@@ -94,4 +96,6 @@ def build_sources(config: Config) -> list[Source]:
         sources.append(ClaudeUsage(config.claude.interval))
     if config.volume.enabled:
         sources.append(HostVolume(config.volume.interval))
+    if config.claude_code.enabled:
+        sources.append(ClaudeCode(config.claude_code.interval))
     return sources

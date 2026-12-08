@@ -6,6 +6,7 @@
 #include "../common_define.h"
 #include "../utilities/cyber_ui/cyber_ui.hpp"
 #include "../utilities/pc_link/pc_link.h"
+#include "../utilities/glance/glance.h"
 #include <string.h>
 
 
@@ -151,9 +152,18 @@ void ClaudeUsage::_render()
     bool limited  = (strncmp(u.status, "limited",  7) == 0);
     bool rejected = (strncmp(u.status, "rejected", 8) == 0);
     bool stale    = !PC_LINK::fresh(PC_LINK::claudeUsageAtMs, STALE_MS);
+    char hl[32];
+    uint32_t hlCol;
+    bool session = GLANCE::headline(hl, sizeof(hl), hlCol);
     c->setTextDatum(textdatum_t::middle_center);
     c->setFont(&fonts::Font2);
-    if (stale)
+    if (!stale && session)
+    {
+        /* What Claude Code is doing right now beats the static label. */
+        c->setTextColor(hlCol);
+        c->drawString(hl, RING_CX, 42);
+    }
+    else if (stale)
     {
         char age[16], hdr[32];
         _fmt_mins(age, sizeof(age), (int)(PC_LINK::ageSeconds(PC_LINK::claudeUsageAtMs) / 60));

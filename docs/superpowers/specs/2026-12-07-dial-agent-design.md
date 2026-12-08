@@ -158,6 +158,20 @@ stale report never overtakes the reply. The dial ignores host reports that
 disagree with it for 300 ms after a command for the same reason. BLE stays
 one-way: no commands over GATT.
 
+### Claude Code session status (added the same day)
+
+Phonebox shows the state of local coding sessions; on a dial that is the
+most useful glance there is. Claude Code's hooks (`SessionStart`,
+`UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) run
+`dial-agent event`, which writes one small state file per session; the
+agent folds them (needs you > working > done, two-hour TTL) and sends
+`{"cc":N,"ccp":"project"}` on change plus a heartbeat. The firmware's
+GLANCE module beeps on the transitions that matter and feeds a one-line
+status to the watch face eyebrow and the Claude screen header. Answering
+permission prompts from the dial (phonebox does this from the phone) was
+left out: it needs a blocking hook with a round trip to the dial and a
+dial-side UI for it, which is a project of its own.
+
 ## Left to the builder
 
 - Exact layout of the "offline" marker on each app (it must not cover the

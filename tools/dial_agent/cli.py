@@ -125,16 +125,44 @@ def cmd_config(args) -> int:  # noqa: ARG001
 
 def cmd_install(args) -> int:  # noqa: ARG001
     from .autostart import install
+    from .claude_code import install_hooks
 
     ensure_config_file()
     print(install())
+    try:
+        print(install_hooks())
+    except Exception as e:  # noqa: BLE001
+        print(f"Claude Code hooks not installed ({e}); run `dial-agent hooks install` later")
     return 0
 
 
 def cmd_uninstall(args) -> int:  # noqa: ARG001
     from .autostart import uninstall
+    from .claude_code import uninstall_hooks
 
     print(uninstall())
+    print(uninstall_hooks())
+    return 0
+
+
+def cmd_hooks(args) -> int:
+    from .claude_code import install_hooks, uninstall_hooks
+
+    print(install_hooks() if args.action == "install" else uninstall_hooks())
+    return 0
+
+
+def cmd_event(args) -> int:  # noqa: ARG001
+    """Claude Code hook entry point: read the event from stdin, record it,
+    print nothing (stdout would be fed back to Claude on some events)."""
+    import json
+    from .claude_code import record_event
+
+    try:
+        event = json.loads(sys.stdin.read() or "{}")
+        record_event(event)
+    except Exception as e:  # noqa: BLE001
+        print(f"dial-agent event: {e}", file=sys.stderr)
     return 0
 
 
@@ -167,6 +195,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("uninstall", help="remove the login item").set_defaults(func=cmd_uninstall)
     sub.add_parser("pause", help="release the dial's serial port (for flashing / dial_remote)").set_defaults(func=cmd_pause)
     sub.add_parser("resume", help="take the port back after pause").set_defaults(func=cmd_resume)
+    h = sub.add_parser("hooks", help="install/uninstall the Claude Code hooks that report session status")
+    h.add_argument("action", choices=["install", "uninstall"])
+    h.set_defaults(func=cmd_hooks)
+    sub.add_parser("event", help=argparse.SUPPRESS).set_defaults(func=cmd_event)
     return p
 
 
