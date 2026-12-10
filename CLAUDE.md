@@ -22,12 +22,15 @@ pio device monitor
 
 # Host agent (Python 3.11+, uv)
 uv sync --all-groups          # dev environment
-uv run pytest                 # agent tests (tools/tests/)
+uv run ruff check tools       # lint (CI runs it)
+uv run pytest                 # agent tests (tools/tests/); test_docs.py checks README wire format / config example / CHANGELOG against the code
 uv run dial-agent run -v      # foreground with debug logs
 uv tool install .             # install the `dial-agent` command globally
 dial-agent install            # run now + at login (launchd / Startup folder / systemd --user)
 dial-agent status | config | pause | resume | uninstall
 ```
+
+CI (`.github/workflows/ci.yml`, SHA-pinned actions kept current by Dependabot) runs ruff + pytest + `dial-agent --version`/`config` on ubuntu/macos/windows and `pio run` on ubuntu with the platform cached; firmware binaries are a workflow artifact. Keep `CHANGELOG.md` → Unreleased updated for user-visible changes; bumping the version needs a dated `## x.y.z (YYYY-MM-DD)` heading there.
 
 The platform is pinned to `espressif32 @ ^6.9.0` (Arduino core 2.0.x / IDF 4.4). The 3.x core (platform 50+/9.x) drops the legacy `driver/pcnt.h` and i2c drivers this code uses, so an unpinned build fails on a fresh machine.
 
@@ -96,7 +99,7 @@ src/
         └── gui_base/               # GUI_Base class with common drawing helpers (MoreMenu::_run_app uses it for sub-apps with a GUI)
 tools/
 ├── dial_agent/                     # Host agent package: cli.py (subcommands), config.py (~/.config/dial-agent/config.toml), state.py (state.json + pause flag), link.py (USB discovery/handshake/reconnect, BLE fallback, main loop incl. dial→host commands), claude_code.py (hook payload → per-session state files in <config>/events, folded by current_state(); install_hooks()/uninstall_hooks() edit ~/.claude/settings.json, entries recognised by their "dial-agent event" command), alerts.py ([alerts] thresholds cpu_temp/gpu_temp/claude_session, 0 = off; Alerts.check(source, payload) in run_source() posts {"alert":"..."} once per crossing, re-armed 5 units below the threshold; ASCII only, the dial fonts have no degree sign), sources/ (claude.py = GET api.anthropic.com/api/oauth/usage with Claude Code's OAuth token, same as its /usage screen and phonebox; `limits[]` is the authority: group "session" + the busiest group "weekly" entry (enterprise seats have `seven_day: null` and a per-model "weekly_scoped" entry → "wn":"Fable"), the old one-token message request + rate-limit headers was dropped: it carries no weekly on such seats, and a fallback to it sent a misleading 0% once; polled every 180s like phonebox with its ClaudeDelay rules (next_delay(): 429/503 → Retry-After+5s with a 5 min floor, other failures → 1,2,4..15 min back-off, 401 → the token's fingerprint is remembered and not resent until load_token() returns a different one, rechecked every 60s; Source.delay() is what run_source() sleeps on, and repeated identical errors are logged once), incl. Pace = "sb" burn-rate forecast over the last 15 min, -1 unless the limit lands before the reset, claude_code.py relays {"cc","ccp"}, sysstats.py, mac_sensors.py = Apple silicon temperatures via IOKit HID thermal services with ctypes (no root). M1: named pACC/eACC (CPU) and GPU sensors, averaged. M2+: "PMU tdie1..N" die sensors sorted by index, CPU = mean of the first 4/7, GPU = mean of the rest (8+6 on M5 Pro; verified against phonebox's /api/state on this Mac to ~0.5°C), 3-sample rolling average, volume.py with Mac/Windows/Linux backends), autostart.py
-├── tests/                          # pytest for the agent's pure parts
+├── tests/                          # pytest for the agent's pure parts; test_docs.py = docs-vs-code checks (wire keys parsed by pc_link.cpp ⊆ README, README toml == DEFAULT_CONFIG, version has a dated CHANGELOG entry)
 ├── dial_remote.py                  # dev remote host side; pauses/resumes a running dial-agent around its use of the port
 └── gen_tabler_icons.py             # launcher glyph generator
 ```

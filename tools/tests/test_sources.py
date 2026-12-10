@@ -1,5 +1,4 @@
 import threading
-import time
 from datetime import datetime
 
 from dial_agent.sources import Mailbox, Source, run_source

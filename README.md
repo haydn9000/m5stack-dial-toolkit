@@ -1,5 +1,7 @@
 # M5Stack Dial Toolkit
 
+[![ci](https://github.com/haydn9000/m5stack-dial-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/haydn9000/m5stack-dial-toolkit/actions/workflows/ci.yml)
+
 Turn the [M5Stack Dial](https://docs.m5stack.com/en/core/M5Dial) into a desk companion: a radar-sweep watch face, a Bluetooth volume knob, timers, and live **Claude Code usage** and **PC stats** fed by a small agent on your computer that just runs in the background.
 
 <p align="center">
@@ -197,11 +199,14 @@ pio run --target upload      # build + flash
 pio device monitor           # serial log
 
 uv sync --all-groups         # agent dev environment
-uv run pytest                # agent tests
+uv run ruff check tools      # lint
+uv run pytest                # agent tests (incl. docs-vs-code checks)
 uv run dial-agent run -v     # agent in the foreground, debug logging
 ```
 
 The firmware is built with the espressif32 **6.x** platform (Arduino core 2.0.x), pinned in `platformio.ini`; the 3.x core dropped the legacy drivers it uses.
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the lint and tests on macOS, Windows and Linux, smoke-runs the installed command, and builds the firmware; the built `firmware.bin` is attached to each run as an artifact. [CONTRIBUTING.md](CONTRIBUTING.md) has the house rules, [CHANGELOG.md](CHANGELOG.md) what changed.
 
 **Screenshots and remote control**: with `-DDEV_REMOTE_ENABLE` (on by default) the dial takes commands over USB serial:
 
@@ -227,7 +232,7 @@ src/
         └── smooth_menu/       # animated menu library
 tools/
 ├── dial_agent/                # the host agent (Python package, `dial-agent` command)
-├── tests/                     # agent tests (pytest)
+├── tests/                     # agent tests (pytest); test_docs.py checks README/CHANGELOG against the code
 ├── dial_remote.py             # screenshots + remote control over USB serial
 └── gen_tabler_icons.py        # regenerates the launcher glyphs from tools/icon_src
 docs/superpowers/specs/        # design notes

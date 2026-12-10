@@ -22,6 +22,7 @@ dial-agent = "dial_agent.cli:main"
 dev = [
     "pillow>=10",
     "pytest>=8",
+    "ruff>=0.14",
 ]
 
 [build-system]
@@ -33,3 +34,12 @@ packages = ["tools/dial_agent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tools/tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# The classic default set (pyflakes + the syntax/indentation E rules); newer ruff
+# releases turn on more by default, and CI should not change with the ruff version.
+select = ["E4", "E7", "E9", "F"]

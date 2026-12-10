@@ -129,10 +129,10 @@ def payload_from_usage(data: dict, now: float | None = None) -> dict:
     per model instead of the plain `seven_day` bucket. The busiest weekly
     entry is the one that will bite first, so that is the one sent."""
     now = time.time() if now is None else now
-    limits = [l for l in (data.get("limits") or []) if isinstance(l, dict)]
-    session = next((l for l in limits if l.get("group") == "session"), None)
-    weekly = max((l for l in limits if l.get("group") == "weekly"),
-                 key=lambda l: float(l.get("percent") or 0), default=None)
+    limits = [lim for lim in (data.get("limits") or []) if isinstance(lim, dict)]
+    session = next((lim for lim in limits if lim.get("group") == "session"), None)
+    weekly = max((lim for lim in limits if lim.get("group") == "weekly"),
+                 key=lambda lim: float(lim.get("percent") or 0), default=None)
     five_hour = data.get("five_hour") or {}
     seven_day = data.get("seven_day") or {}
 
