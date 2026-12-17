@@ -6,9 +6,9 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
-- Watch face: Claude usage under the date ("Claude 17% · Week 9%"), amber from 80% and red from 95%,
-  or the pace warning ("limit 38m") when the session limit lands before the reset. Shown only while
-  the reading is fresh; the seconds numeral returns otherwise.
+- Watch face: Claude usage curved along the bottom of the face ("Claude 17% · Week 9%"), amber from
+  80% and red from 95%, or the pace warning ("limit in 38m") when the session limit lands before the
+  reset. Shown only while the reading is fresh.
 - On Windows the agent restarted after a self-update showed a console window, and closing it stopped
   the agent. It now starts with a hidden console, like the login item.
 - Claude Code status never reached the dial on Windows: Claude Code runs hooks through bash there,
