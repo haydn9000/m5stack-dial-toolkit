@@ -6,6 +6,10 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- Answer Claude Code's permission prompts from the dial: the watch face shows what Claude wants to run
+  or edit, turn clockwise for Allow or anticlockwise for Deny and press; hold leaves it to the terminal.
+  A `PermissionRequest` hook is added by `dial-agent install` (`dial-agent hooks install` on an existing
+  install, or the self-update does it); `ask = false` under `[claude_code]` turns it off.
 - macOS: `dial-agent install` no longer reports success while leaving the agent stopped. launchd refuses a
   bootstrap for a moment after the old item is booted out, and the `launchctl load` fallback exits 0 even
   when it fails; the installer now retries the bootstrap and checks the agent is running before it answers.

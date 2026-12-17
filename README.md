@@ -27,6 +27,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 - **Claude usage**: your Claude Code session (5 h) and weekly (7 d) usage with reset countdowns, read from the same login Claude Code uses. Per-model weekly limits on enterprise seats ("Weekly Fable") are shown as such.
 - **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple silicon die sensors via IOKit, Windows CPU temperature via LibreHardwareMonitor).
 - **Claude Code status**: whether Claude Code is working, finished, or waiting on you, right on the watch face, with a beep when it needs you. Fed by Claude Code's own hooks (installed by `dial-agent install`), so it works for every session on the computer.
+- **Permission prompts on the dial**: when Claude Code asks to run a command or edit a file, the watch face shows what it wants ("Bash: git push origin main", the project) with a beep. Turn clockwise for Allow, anticlockwise for Deny, press to answer; hold to leave it to the terminal, which keeps its own prompt (whichever answers first wins). Off with `ask = false` under `[claude_code]`.
 - **Volume sync**: the agent reports the computer's output volume and mute state to the dial and applies the levels the dial asks for, so the knob and the computer never drift (macOS via CoreAudio/AppleScript, Windows via pycaw, Linux via PulseAudio/PipeWire `pactl`).
 
 The agent starts at login, finds the dial on USB by itself, reconnects when you unplug and replug it, and falls back to Bluetooth LE when there is no cable. Open an app on the dial and the data is already there.
@@ -46,6 +47,10 @@ Captured from the device's frame buffer with `tools/dial_remote.py`.
 | Claude Code status | Burn-rate warning | Alert |
 |:---:|:---:|:---:|
 | <img src="img/screens/watch-face-claude.png" alt="Watch face showing that a Claude Code session needs input" width="200"> | <img src="img/screens/claude-forecast.png" alt="Claude usage warning that the session limit lands in 38 minutes at the current pace" width="200"> | <img src="img/screens/watch-face-alert.png" alt="Watch face showing a CPU temperature alert" width="200"> |
+
+| Permission prompt | Turned to Allow | Claude usage forecast |
+|:---:|:---:|:---:|
+| <img src="img/screens/ask-open.png" alt="Watch face showing a Claude Code permission prompt: Bash: git push origin main, with Deny and Allow" width="200"> | <img src="img/screens/ask-allow.png" alt="The same prompt with Allow selected after a clockwise turn" width="200"> | <img src="img/screens/claude-usage.png" alt="Claude usage gauge" width="200"> |
 
 | Timer | Stopwatch | Pomodoro |
 |:---:|:---:|:---:|
@@ -123,6 +128,7 @@ interval = 180     # seconds between usage polls (the endpoint is rate limited)
 
 [claude_code]
 enabled = true     # session status from Claude Code's hooks
+ask = true         # permission prompts on the dial: turn to Allow / Deny, press
 
 [sysstats]
 enabled = true
@@ -153,7 +159,7 @@ A copy installed from a local checkout (`uv tool install .`) or run with `uv run
 
 - **Claude usage** asks the same usage endpoint Claude Code's `/usage` screen does, with Claude Code's own OAuth token (`~/.claude/.credentials.json`, or the macOS Keychain item Claude Code stores). Sign in to Claude Code once and it works; the poll is one GET every 3 minutes and uses no tokens. Like phonebox, the agent obeys a Retry-After from that endpoint (5 minutes when it gives none), backs off up to 15 minutes on repeated failures, and does not resend a sign-in Anthropic refused until Claude Code has refreshed it (the token is only read here, never refreshed). Enterprise seats often have a per-model weekly limit instead of the plain one; the agent sends the busiest weekly limit and its model name, so the dial's weekly row reads "WEEK / FABLE". If a poll fails the dial keeps its last reading and `dial-agent status` shows the error. The agent also measures the pace over the last quarter hour: when the session would hit its limit before the reset, the Claude screen swaps "resets in 2h 14m" for "limit in 38m at this pace" in amber.
 - **Alerts** fire when CPU or GPU temperature or the Claude session usage crosses the thresholds in `[alerts]`: the dial beeps and the watch face shows the reason ("CPU hot: 92C") for a minute. Each alert fires once and re-arms after the value has dropped five units below its threshold, so a reading hovering at the limit does not nag.
-- **Claude Code status** comes from hooks in `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) that run `dial-agent event`, which writes one small file per session in the agent's config dir. The agent folds those into one state (needs you > working > done) and the dial shows it: the watch face eyebrow says "Claude needs you" / "Claude is working" / "Claude is done", the Claude screen's header says "WORKING" / "NEEDS YOU" / "DONE", and the dial beeps once when Claude gets blocked on you and once when it finishes a turn. Sessions quiet for two hours are forgotten.
+- **Claude Code status** comes from hooks in `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`) that run `dial-agent event`, which writes one small file per session in the agent's config dir. The agent folds those into one state (needs you > working > done) and the dial shows it: the watch face eyebrow says "Claude needs you" / "Claude is working" / "Claude is done", the Claude screen's header says "WORKING" / "NEEDS YOU" / "DONE", and the dial beeps once when Claude gets blocked on you and once when it finishes a turn. Sessions quiet for two hours are forgotten. A `PermissionRequest` hook (60 s timeout) is the same command: it writes an ask file, the agent relays it to the dial and waits for the turn-and-press, and the hook returns Claude Code's allow/deny decision; no answer within 50 s, or a hold on the dial, leaves the terminal's prompt in charge. An ask whose hook process has gone (answered in the terminal, cancelled) disappears from the dial.
 - **Volume** reads and sets the default output device: `osascript` on macOS, `pycaw` on Windows, `pactl` on Linux. Changes are reported when they happen and every 5 s as a heartbeat; the Volume app treats a feed older than 12 s as "no agent" and falls back to Bluetooth HID.
 - **PC stats** uses `psutil` for CPU and RAM. GPU load and temperature come from NVML on NVIDIA cards and from IOKit on Apple silicon. On Apple silicon both temperatures come from the SoC's die sensors, read through IOKit's HID thermal services without root (the M1 family names its CPU and GPU sensors; on M2 and later the lower-numbered die sensors sit in the CPU clusters and the higher-numbered ones in the GPU area, and the agent averages each group, which matches what phonebox shows within about half a degree). CPU temperature comes from Linux sensors directly; on Windows it needs [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its WMI provider enabled, otherwise the dial just omits it.
 
@@ -260,6 +266,7 @@ One JSON object per line, newline-terminated, written to the dial's USB serial p
                                     sb: minutes to the session limit at the current pace, -1 = reset comes first
 {"vol":44,"mute":0}                 host output volume (on change + every 5 s)
 {"cc":2,"ccp":"my-project"}         Claude Code: 0 none, 1 done, 2 working, 3 needs you
+{"ask":"Bash: git push","aid":7,"ap":"my-project"}   a permission prompt (every 2 s while open; "" = closed)
 {"alert":"CPU hot: 92C"}            threshold alert: beep + watch face line for 60 s
 {"hello":1}                         → dial replies {"id":"m5dial","fw":"Dec  7 2026"}
 ```
@@ -269,6 +276,7 @@ Dial to host, same port:
 ```json
 {"setvol":46}
 {"setmute":1}
+{"answer":"allow","aid":7}          the dial's decision on a permission prompt ("allow" / "deny")
 ```
 
 Anything that speaks this can feed the dial; the agent is just the batteries-included way.

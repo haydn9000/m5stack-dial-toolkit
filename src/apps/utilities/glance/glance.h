@@ -27,8 +27,22 @@ namespace GLANCE
     constexpr uint32_t ALERT_SHOW_MS = 60000;
     bool alertActive();
 
+    /* A Claude Code permission prompt is open on the host and not yet
+     * answered from here: dial-agent repeats it every 2 s, so one whose
+     * heartbeat is older than ASK_LIVE_MS is gone. */
+    constexpr uint32_t ASK_LIVE_MS = 6000;
+    bool        askActive();
+    uint16_t    askId();
+    const char* askText();
+    const char* askProject();
+    /* Send the decision to the agent ({"answer":"allow","aid":N}) and take
+     * the ask off screen; dismissAsk() only does the latter (the terminal
+     * keeps its prompt). */
+    void answerAsk(bool allow);
+    void dismissAsk();
+
     /* Something that should beat every other line on screen: a fresh
-     * alert, or Claude waiting on you. */
+     * alert, an open ask, or Claude waiting on you. */
     bool urgent();
 
     /* Beeps on state changes and new alerts. Call every frame. */

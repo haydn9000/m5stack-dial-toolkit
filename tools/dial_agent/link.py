@@ -214,9 +214,13 @@ def ble_session(mailbox: Mailbox, state: StateWriter, stop: threading.Event,
 
 # ---- Agent loop -----------------------------------------------------------
 
+COMMAND_KEYS = ("setvol", "setmute", "answer")
+
+
 def parse_command(line: str) -> dict | None:
-    """{"setvol":40} / {"setmute":1} from the dial; anything else -> None."""
-    if not line.startswith("{") or ("setvol" not in line and "setmute" not in line):
+    """{"setvol":40} / {"setmute":1} / {"answer":"allow","aid":7} from the
+    dial; anything else -> None."""
+    if not line.startswith("{") or not any(k in line for k in COMMAND_KEYS):
         return None
     try:
         cmd = json.loads(line)
@@ -285,6 +289,11 @@ def run_agent(config: Config, state: StateWriter, stop: threading.Event) -> None
                 cmd = parse_command(text)
                 if cmd is None:
                     continue
+                if "answer" in cmd:
+                    from .claude_code import answer_ask
+                    taken = answer_ask(int(cmd.get("aid", 0)), str(cmd["answer"]))
+                    log.info("dial answered ask %s: %s%s", cmd.get("aid"), cmd["answer"],
+                             "" if taken else " (no such open ask)")
                 if "setmute" in cmd:
                     pending.setdefault("mutes", []).append(cmd["setmute"])
                 if "setvol" in cmd:

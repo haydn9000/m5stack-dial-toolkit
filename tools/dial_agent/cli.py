@@ -244,10 +244,19 @@ def cmd_event(args) -> int:  # noqa: ARG001
     """Claude Code hook entry point: read the event from stdin, record it,
     print nothing (stdout would be fed back to Claude on some events)."""
     import json
-    from .claude_code import record_event
+    from .claude_code import decision_json, open_ask, record_event, wait_answer
 
     try:
         event = json.loads(sys.stdin.read() or "{}")
+        if event.get("hook_event_name") == "PermissionRequest":
+            # Put the prompt on the dial and wait for a turn and a press. No
+            # answer (or `ask = false`) prints nothing: Claude Code's own
+            # prompt decides as usual.
+            if load_config().claude_code.ask:
+                answer = wait_answer(open_ask(event))
+                if answer:
+                    print(decision_json(answer))
+            return 0
         record_event(event)
     except Exception as e:  # noqa: BLE001
         print(f"dial-agent event: {e}", file=sys.stderr)

@@ -10,6 +10,10 @@ namespace GLANCE
     static const uint32_t LIVE_MS = 12000;
     static ClaudeState s_last = CC_NONE;
     static uint16_t    s_alertSeen = 0;
+    static uint16_t    s_askSeen = 0;
+    static uint16_t    s_askBeeped = 0;     // id of the ask that beeped last
+    static uint32_t    s_askBeepAt = 0;
+    static uint16_t    s_askAnswered = 0;   // id answered or dismissed here
 
     bool claudeLive()
     {
@@ -31,9 +35,33 @@ namespace GLANCE
         return PC_LINK::alert.valid && PC_LINK::fresh(PC_LINK::alertAtMs, ALERT_SHOW_MS);
     }
 
+    bool askActive()
+    {
+        return PC_LINK::ask.valid && PC_LINK::ask.id != s_askAnswered &&
+               PC_LINK::fresh(PC_LINK::askAtMs, ASK_LIVE_MS);
+    }
+
+    uint16_t    askId()      { return PC_LINK::ask.id; }
+    const char* askText()    { return PC_LINK::ask.text; }
+    const char* askProject() { return PC_LINK::ask.project; }
+
+    void answerAsk(bool allow)
+    {
+        char line[48];
+        snprintf(line, sizeof(line), "{\"answer\":\"%s\",\"aid\":%u}",
+                 allow ? "allow" : "deny", (unsigned)PC_LINK::ask.id);
+        PC_LINK::sendLine(line);
+        s_askAnswered = PC_LINK::ask.id;
+    }
+
+    void dismissAsk()
+    {
+        s_askAnswered = PC_LINK::ask.id;
+    }
+
     bool urgent()
     {
-        return alertActive() || claudeState() == CC_NEEDS_YOU;
+        return alertActive() || askActive() || claudeState() == CC_NEEDS_YOU;
     }
 
     void poll(HAL::HAL* hal)
@@ -45,15 +73,30 @@ namespace GLANCE
                 hal->buzz.fxAlarm();
         }
 
+        if (PC_LINK::askVersion != s_askSeen)
+        {
+            s_askSeen = PC_LINK::askVersion;
+            if (hal && askActive() && PC_LINK::ask.id != s_askBeeped)
+            {
+                s_askBeeped = PC_LINK::ask.id;
+                s_askBeepAt = millis();
+                hal->buzz.fxAlarm();
+            }
+        }
+
         ClaudeState now = claudeState();
         if (now == s_last) return;
         ClaudeState was = s_last;
         s_last = now;
         if (hal == nullptr) return;
         /* Only transitions a person wants to hear: Claude got blocked on
-         * them, or finished the work they asked for. */
+         * them, or finished the work they asked for. The "needs you" that
+         * follows a prompt already shown as an ask does not beep twice. */
         if (now == CC_NEEDS_YOU)
-            hal->buzz.fxAlarm();
+        {
+            if (!askActive() && millis() - s_askBeepAt > 15000)
+                hal->buzz.fxAlarm();
+        }
         else if (now == CC_DONE && was == CC_WORKING)
             hal->buzz.fxComplete();
     }

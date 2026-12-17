@@ -32,8 +32,9 @@ def test_readme_wire_format_covers_every_key_the_firmware_parses():
     host_to_dial, dial_to_host = _fenced_blocks(_section("### Wire format"), "json")
     documented = set(re.findall(r'"(\w+)":', host_to_dial))
     assert parsed <= documented, f"README wire format is missing {sorted(parsed - documented)}"
-    commands = set(re.findall(r'"(set\w+)"', (ROOT / "tools/dial_agent/link.py").read_text(encoding="utf-8")))
-    assert commands and commands <= set(re.findall(r'"(\w+)":', dial_to_host))
+    from dial_agent.link import COMMAND_KEYS
+
+    assert set(COMMAND_KEYS) <= set(re.findall(r'"(\w+)":', dial_to_host))
 
 
 def test_readme_config_example_equals_the_agent_defaults():

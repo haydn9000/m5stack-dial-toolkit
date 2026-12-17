@@ -13,6 +13,7 @@
 #include "../utilities/time_sync/time_sync.h"
 #include "../utilities/pc_link/pc_link.h"
 #include <math.h>
+#include <string.h>
 #include <algorithm>
 
 
@@ -423,6 +424,99 @@ void Watchface::_render_date()
     _canvas_update();
 }
 
+/* Word-wrap `t` into at most `max_lines` lines that fit `width` px in the
+ * current font; the last line is cut with a tilde if it still overflows. */
+static int _wrap(LGFX_Sprite* c, const char* t, int width, char lines[][48], int max_lines)
+{
+    int n = 0;
+    const char* p = t;
+    while (*p && n < max_lines)
+    {
+        char* line = lines[n];
+        int len = 0;
+        line[0] = '\0';
+        const char* word = p;
+        while (*word)
+        {
+            const char* end = word;
+            while (*end && *end != ' ') end++;
+            char trial[48];
+            int wl = (int)(end - word);
+            int tl = len + (len ? 1 : 0) + wl;
+            if (tl >= (int)sizeof(trial)) break;
+            snprintf(trial, sizeof(trial), "%s%s%.*s", line, len ? " " : "", wl, word);
+            if (len && c->textWidth(trial) > width) break;
+            strcpy(line, trial);
+            len = tl;
+            word = end;
+            while (*word == ' ') word++;
+        }
+        if (len == 0)                          // one word wider than the line
+        {
+            int i = 0;
+            while (p[i] && p[i] != ' ' && i < 46) { line[i] = p[i]; i++; }
+            line[i] = '\0';
+            word = p + i;
+            while (*word == ' ') word++;
+        }
+        p = word;
+        n++;
+    }
+    if (*p && n == max_lines)                  // did not all fit: mark the cut
+    {
+        char* last = lines[n - 1];
+        while (c->textWidth(last) > width - 8 && strlen(last) > 1) last[strlen(last) - 1] = '\0';
+        strcat(last, "~");
+    }
+    return n;
+}
+
+/* A permission prompt from Claude Code: what it wants, and Deny / Allow
+ * pills that the dial turns between. Coral, like the Claude screen. */
+void Watchface::_render_ask()
+{
+    LGFX_Sprite* c = _data.hal->canvas;
+    const uint32_t accent = CLAUDE_CORAL;
+
+    wf_background(c, accent);
+    wf_rim(c, -1.0f, accent);
+
+    wf_text(c, "Claude asks", 58, CYBER::WHITE, CYBER::FONT_LABEL());
+    const char* proj = GLANCE::askProject();
+    if (proj[0])
+        wf_text(c, proj, 80, CYBER::blend(accent, CYBER::WHITE, 0.7f), CYBER::FONT_SMALL());
+
+    char lines[2][48];
+    c->setFont(CYBER::FONT_BODY());
+    int n = _wrap(c, GLANCE::askText(), _clear_width(96, 134), lines, 2);
+    int y = (n == 1) ? 112 : 104;
+    for (int i = 0; i < n; i++)
+        wf_text(c, lines[i], y + i * 18, CYBER::WHITE, CYBER::FONT_BODY());
+
+    /* The two choices; the turned-to one fills in its colour. */
+    struct { const char* label; int x; uint32_t col; WATCHFACE::Choice_t id; } pills[2] = {
+        { "Deny",  CX - 42, CYBER::RED,   WATCHFACE::DENY  },
+        { "Allow", CX + 42, CYBER::GREEN, WATCHFACE::ALLOW },
+    };
+    const int PW = 68, PH = 30, PY = 150;
+    for (auto& pl : pills)
+    {
+        bool on = _data.ask_choice == pl.id;
+        int x = pl.x - PW / 2;
+        if (on)
+            c->fillRoundRect(x, PY, PW, PH, 8, pl.col);
+        else
+            c->drawRoundRect(x, PY, PW, PH, 8, CYBER::blend(pl.col, CYBER::BG, 0.6f));
+        CYBER::text(c, pl.label, pl.x, PY + PH / 2, CYBER::FONT_LABEL(), on ? CYBER::BG : pl.col);
+    }
+
+    const char* hint = _data.ask_choice == WATCHFACE::NONE ? "Turn to choose" : "Press to send";
+    wf_text(c, hint, 196, CYBER::blend(CYBER::SLATE, CYBER::WHITE, 0.6f));
+    wf_text(c, "Hold to leave it", 212, CYBER::blend(CYBER::SLATE, CYBER::BG, 0.7f));
+
+    _canvas_update();
+}
+
 
 /* ---- lifecycle ---- */
 
@@ -448,6 +542,52 @@ void Watchface::onCreate()
 
 void Watchface::onRunning()
 {
+    /* A permission prompt from Claude Code takes the face over until it is
+     * answered, dismissed, or withdrawn by the agent. */
+    if (GLANCE::askActive())
+    {
+        if (_data.view != WATCHFACE::ASK || _data.ask_id != GLANCE::askId())
+        {
+            _data.view       = WATCHFACE::ASK;
+            _data.ask_id     = GLANCE::askId();
+            _data.ask_choice = WATCHFACE::NONE;
+            _data.last_raw   = _data.hal->encoder.getCount();   // drop turns made before it appeared
+            _data.last_render = 0;
+        }
+    }
+    else if (_data.view == WATCHFACE::ASK)
+        _data.view = WATCHFACE::TIME;
+
+    if (_data.view == WATCHFACE::ASK)
+    {
+        int d = _read_detents(_data.hal, _data.last_raw);
+        if (d > 0)      _data.ask_choice = WATCHFACE::ALLOW;    // clockwise = right pill
+        else if (d < 0) _data.ask_choice = WATCHFACE::DENY;
+        if (d != 0) _data.last_render = 0;
+
+        int btn = _read_button(_data.hal);
+        if (btn == 2)
+        {
+            GLANCE::dismissAsk();
+            _data.hal->buzz.fxCancel();
+            _data.view = WATCHFACE::TIME;
+        }
+        else if (btn == 1 && _data.ask_choice != WATCHFACE::NONE)
+        {
+            bool allow = _data.ask_choice == WATCHFACE::ALLOW;
+            GLANCE::answerAsk(allow);
+            if (allow) _data.hal->buzz.fxConfirm(); else _data.hal->buzz.fxCancel();
+            _data.view = WATCHFACE::TIME;
+        }
+        if (_data.view == WATCHFACE::ASK && millis() - _data.last_render >= 100)
+        {
+            _data.last_render = millis();
+            _render_ask();
+        }
+        delay(4);
+        return;
+    }
+
     /* Turn the dial -> flip between the time and date views. A single twist
      * spans several detents across frames, so lock out further turns briefly:
      * one twist = one switch, either direction. */
