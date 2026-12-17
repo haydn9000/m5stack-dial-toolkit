@@ -152,6 +152,7 @@ namespace HAL
             saved_brightness = prefs.getInt("bright", 127);
             /* Sound mode (More > Sounds): all / alerts only / off. */
             buzz.setMode((BUZZER::Mode)prefs.getUChar("sound", BUZZER::SOUND_ALL));
+            buzz.setStyle((BUZZER::Style)prefs.getUChar("sound_style", BUZZER::STYLE_SOFT));
             prefs.end();
         }
         if (saved_brightness < 5)   saved_brightness = 5;   /* never fully dark on boot */
