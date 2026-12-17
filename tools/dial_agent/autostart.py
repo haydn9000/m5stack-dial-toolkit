@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from .config import config_dir
@@ -88,17 +89,34 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["launchctl", *args], capture_output=True, text=True)
 
 
+def _launchd_running(domain: str) -> bool:
+    r = _launchctl("print", f"{domain}/{LABEL}")
+    return r.returncode == 0 and "state = running" in r.stdout
+
+
 def _install_macos() -> str:
     path = _plist_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    _launchctl("bootout", f"gui/{os.getuid()}/{LABEL}")   # replace a previous copy
+    domain = f"gui/{os.getuid()}"
+    _launchctl("bootout", f"{domain}/{LABEL}")   # replace a previous copy
     path.write_text(_plist(agent_command()))
-    r = _launchctl("bootstrap", f"gui/{os.getuid()}", str(path))
-    if r.returncode != 0:
-        r = _launchctl("load", "-w", str(path))
-    if r.returncode != 0:
-        raise RuntimeError(f"launchctl failed: {r.stderr.strip()}")
-    return f"launchd agent installed at {path} (runs now and at every login)"
+    # bootout returns before launchd has finished removing the old service;
+    # a bootstrap in that window fails with "5: Input/output error" (seen 2
+    # times in 3 on macOS 26). `launchctl load -w` is no fallback: it prints
+    # the same failure and exits 0, which once left the agent installed but
+    # not running. So retry the bootstrap, then check the service is up.
+    for attempt in range(20):
+        r = _launchctl("bootstrap", domain, str(path))
+        if r.returncode == 0:
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError(f"launchctl bootstrap failed: {r.stderr.strip()}")
+    for attempt in range(20):
+        if _launchd_running(domain):
+            return f"launchd agent installed at {path} (runs now and at every login)"
+        time.sleep(0.5)
+    raise RuntimeError(f"launchd accepted {path} but the agent is not running; see {log_file()}")
 
 
 def _uninstall_macos() -> str:

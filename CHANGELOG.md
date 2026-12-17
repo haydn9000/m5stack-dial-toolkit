@@ -6,6 +6,9 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- macOS: `dial-agent install` no longer reports success while leaving the agent stopped. launchd refuses a
+  bootstrap for a moment after the old item is booted out, and the `launchctl load` fallback exits 0 even
+  when it fails; the installer now retries the bootstrap and checks the agent is running before it answers.
 - Watch face: the minutes no longer jump sideways when the colon blinks. The colon now dims to a ghost
   segment, like an LCD clock, instead of being swapped for a space (LovyanGFX draws a smooth font's
   space at its own width).
