@@ -11,3 +11,4 @@
 #pragma once
 #include "icon_rtc.h"
 #include "icon_wifi.h"
+#include "menu_icons.h"

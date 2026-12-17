@@ -51,17 +51,22 @@ namespace CYBER
     }
 
     /* Type scale for the round 240px panel. Everything that has to be read
-     * is Inter SemiBold at 12/15/18/24px, as smooth (anti-aliased VLW) fonts so
-     * edges blend into the ground instead of stair-stepping; Font7's
-     * seven-segment digits are kept for the hero readout only. The fonts
+     * is Google Sans Flex SemiBold at 12/15/18/24px, as smooth (anti-aliased VLW) fonts so
+     * edges blend into the ground instead of stair-stepping; the hero
+     * readouts keep their seven-segment look, smooth too (FONT_SEG). The fonts
      * carry the middle dot and the degree sign as well as ASCII.
      * smoothFont() (cyber_ui_fonts.cpp) loads each once and falls back to
      * the bitmap DejaVu of the same size if that fails. */
     const lgfx::IFont* smoothFont(int px);
+    const lgfx::IFont* segFont();
     inline const lgfx::IFont* FONT_SMALL()  { return smoothFont(12); }
     inline const lgfx::IFont* FONT_BODY()   { return smoothFont(15); }
     inline const lgfx::IFont* FONT_LABEL()  { return smoothFont(18); }
     inline const lgfx::IFont* FONT_VALUE()  { return smoothFont(24); }
+    inline const lgfx::IFont* FONT_TITLE()  { return smoothFont(36); }   // boot splash
+    /* Seven-segment hero readouts (time, timers, big %): smooth DSEG7 at
+     * 44 px; digits, ':', '.', '-' and space (as wide as ':'). */
+    inline const lgfx::IFont* FONT_SEG()    { return segFont(); }
 
     inline void text(LGFX_Sprite* c, const char* t, int x, int y, const lgfx::IFont* f,
                      uint32_t col, textdatum_t datum = textdatum_t::middle_center)
@@ -76,10 +81,21 @@ namespace CYBER
     /* Plain dark ground. The scanlines, gradient and corner brackets that used
      * to live here competed with the readout, so the ring and the digits now
      * carry the look on their own. `accent` is kept for API compatibility. */
+    /* Horizon glow along the bottom edge in the screen's accent: the boot-in
+     * scanline's band, kept as a resting element, so the sweep lands in it.
+     * Faint lines brightening down to an accent-tinted edge line. */
+    constexpr int GLOW_Y = 234;
+    inline void baseGlow(LGFX_Sprite* c, uint32_t accent)
+    {
+        for (int k = 1; k < 14; k++)
+            c->drawFastHLine(0, GLOW_Y - k, 240, blend(accent, BG, 0.30f * (1.0f - k / 14.0f)));
+        c->drawFastHLine(0, GLOW_Y, 240, blend(blend(accent, WHITE, 0.6f), BG, 0.45f));
+    }
+
     inline void background(LGFX_Sprite* c, uint32_t accent = CYAN)
     {
-        (void)accent;
         c->fillScreen(BG);
+        baseGlow(c, accent);
     }
 
     /* Segmented progress ring — 60 crisp pips floating on black, sweeping from
@@ -166,13 +182,13 @@ namespace CYBER
      * chromatic shadow looked the part but blurred the digits. */
     inline void bigTime(LGFX_Sprite* c, const char* t, uint32_t col)
     {
-        text(c, t, CX, 118, &fonts::Font7, col);
+        text(c, t, CX, 118, FONT_SEG(), col);
     }
 
     /* Secondary readout under the big one (e.g. centiseconds). */
-    inline void smallReadout(LGFX_Sprite* c, const char* t, uint32_t col, int y = 162)
+    inline void smallReadout(LGFX_Sprite* c, const char* t, uint32_t col, int y = 158)
     {
-        text(c, t, CX, y, FONT_VALUE(), col);
+        text(c, t, CX, y, FONT_LABEL(), col);   // clear of hint()'s lines below
     }
 
     /* Bottom hint, inside the ring. A hint may pack two actions separated by
@@ -206,6 +222,10 @@ namespace CYBER
     constexpr uint32_t BOOT_MS = 780;
     inline float bootProgress(uint32_t bootMs) { return bootMs >= BOOT_MS ? 1.0f : (float)bootMs / BOOT_MS; }
     inline bool  booting(uint32_t bootMs)      { return bootMs < BOOT_MS; }
+    /* Keep redrawing a little past the boot-in, so the last frame drawn is a
+     * settled one: an idle screen is not redrawn again, and a frame from the
+     * middle of the sweep used to stay up as stray lines near the bottom. */
+    inline bool  bootSettling(uint32_t bootMs) { return bootMs < BOOT_MS + 80; }
 
     /* Chamfered (cut-corner) rectangle outline — the CP-style tab edge. */
     inline void chamferOutline(LGFX_Sprite* c, int x, int y, int w, int h, int cut, uint32_t col)

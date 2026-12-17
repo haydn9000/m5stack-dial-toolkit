@@ -2,7 +2,8 @@
 """Rasterise the launcher's Tabler line icons into 42x42 alpha masks.
 
 Source SVGs live in tools/icon_src/tabler/ (Tabler Icons, MIT licence —
-see the LICENSE file there; https://tabler.io/icons). Each is rendered
+see the LICENSE file there; https://tabler.io/icons), plus our own drawings
+in the same style (24px grid, 2px round strokes) in tools/icon_src/custom/. Each is rendered
 white-on-transparent at GLYPH px and centred in a 42x42 cell; only the
 alpha channel is kept. The launcher tints the masks at start-up
 (launcher.cpp::_icon_list_init), so one mask serves both the idle look
@@ -32,7 +33,7 @@ ICONS = [
     ("volume",     "volume.svg"),
     ("timer",      "hourglass-high.svg"),
     ("stopwatch",  "stopwatch.svg"),
-    ("pomodoro",   "brain.svg"),
+    ("pomodoro",   "../custom/tomato.svg"),   # own drawing in Tabler's style; Tabler has no tomato
     ("brightness", "sun.svg"),
     ("claude",     "asterisk.svg"),
     ("pcstats",    "cpu.svg"),

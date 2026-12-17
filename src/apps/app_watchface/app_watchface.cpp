@@ -23,9 +23,11 @@ static const float DEG = 0.01745329f;
 static const int   CX  = 120;
 static const int   CY  = 120;
 
-static const char* DOW[7]  = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-static const char* MON[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+/* The date under the time is in capitals ("THU 17 DEC"), like a watch's
+ * date window; the date layer spells it out in normal case. */
+static const char* DOW[7]  = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+static const char* MON[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                              "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
 static const char* DOW_LONG[7]  = {"Sunday", "Monday", "Tuesday", "Wednesday",
                                    "Thursday", "Friday", "Saturday"};
 static const char* MON_LONG[12] = {"January", "February", "March", "April", "May", "June", "July",
@@ -356,12 +358,12 @@ void Watchface::_render_time(float sec_float)
     char secs[4];
     snprintf(secs, sizeof(secs), "%02d", _data.now.tm_sec);
     const int TY = 118, SGAP = 5;
-    c->setFont(&fonts::Font7);
+    c->setFont(CYBER::FONT_SEG());
     int wt = c->textWidth("88:88"), th = c->fontHeight();
     c->setFont(CYBER::FONT_LABEL());
     int ws = c->textWidth("88");
     int x0 = CX - (wt + SGAP + ws) / 2;
-    CYBER::text(c, shown, x0, TY, &fonts::Font7, CYBER::WHITE, textdatum_t::middle_left);
+    CYBER::text(c, shown, x0, TY, CYBER::FONT_SEG(), CYBER::WHITE, textdatum_t::middle_left);
     CYBER::text(c, secs, x0 + wt + SGAP, TY + th / 2 - 1, CYBER::FONT_LABEL(), CYBER::SLATE,
                 textdatum_t::baseline_left);
 

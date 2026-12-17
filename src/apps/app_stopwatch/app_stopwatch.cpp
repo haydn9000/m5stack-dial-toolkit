@@ -82,7 +82,7 @@ void Stopwatch::_render()
     CYBER::bigTime(cv, shown, CYBER::WHITE);
 
     if (!CYBER::booting(bootMs))
-        CYBER::smallReadout(cv, sub, CYBER::AMBER);   // centiseconds = yellow highlight (default y=160)
+        CYBER::smallReadout(cv, sub, CYBER::AMBER);   // centiseconds = yellow highlight
     CYBER::hint(cv, hint);
     _canvas_update();
 }
@@ -154,7 +154,7 @@ void Stopwatch::onRunning()
     }
 
     /* Keep the boot-in animating even while idle */
-    if (CYBER::booting(millis() - _data.boot_start) && millis() - _data.last_render >= 33)
+    if (CYBER::bootSettling(millis() - _data.boot_start) && millis() - _data.last_render >= 33)
     {
         _data.last_render = millis();
         _render();

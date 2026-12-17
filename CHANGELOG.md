@@ -6,13 +6,19 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
-- Smooth (anti-aliased) Inter SemiBold replaces the pixel fonts in every app, sized for reading at desk
-  distance (12/15/18/24 px), with the middle dot and degree sign. `tools/gen_vlw_fonts.py` converts
-  the font.
+- Smooth (anti-aliased) fonts replace the pixel fonts in every app: Google Sans Flex SemiBold sized for
+  reading at desk distance (12/15/18/24 px, with the middle dot and degree sign) and smooth DSEG7
+  seven-segment digits for the time and the big readouts. `tools/gen_vlw_fonts.py` converts them. The
+  boot title no longer pulls in a large bitmap font, which frees about 14% of flash.
+- Sounds setting (More > Sounds): all sounds, alerts only (timer and pomodoro alarms, Claude needing
+  you or finishing, dial-agent alerts; no clicks), or off. Remembered across reboots.
+- A faint glow along the bottom of every app screen in the app's colour; the opening scan line lands in
+  it. Apps no longer leave a frozen frame of that animation on screen when idle.
+- Icons for every More menu row, and a tomato for Pomodoro.
 - Watch face: Claude usage as two rings (the 5-hour session on the rim, the weekly limit inside it),
   coral, amber from 80% and red from 95%, plus the session % under the date and the time left at the
   current pace when the limit lands before the reset. Shown only while the reading is fresh. The
-  seconds sit beside the time.
+  seconds sit beside the time and the date is in capitals (`THU 17 DEC`).
 - On Windows the agent restarted after a self-update showed a console window, and closing it stopped
   the agent. It now starts with a hidden console, like the login item.
 - Claude Code status never reached the dial on Windows: Claude Code runs hooks through bash there,

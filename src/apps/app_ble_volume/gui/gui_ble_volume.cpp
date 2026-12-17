@@ -114,7 +114,7 @@ void GUI_BLE_Volume::_draw_center_number(int volume, bool muted)
 {
     char buf[8];
     snprintf(buf, sizeof(buf), "%d", volume);
-    CYBER::text(_canvas, buf, 120, 116, &fonts::Font7, muted ? COL_RED : CYBER::WHITE);
+    CYBER::text(_canvas, buf, 120, 116, CYBER::FONT_SEG(), muted ? COL_RED : CYBER::WHITE);
     if (muted)
         CYBER::text(_canvas, "Muted", 120, 154, CYBER::FONT_LABEL(), COL_RED);
 }
@@ -122,7 +122,7 @@ void GUI_BLE_Volume::_draw_center_number(int volume, bool muted)
 
 void GUI_BLE_Volume::renderPage(int link, int volume, bool muted)
 {
-    _canvas->fillScreen(CYBER::BG);
+    CYBER::background(_canvas, 0xFF2A6D);   // Volume's pink
     _draw_gauge(volume, muted);
     _draw_status(link);
     _draw_center_number(volume, muted);

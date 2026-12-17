@@ -133,7 +133,7 @@ static void _draw_no_data_panel(LGFX_Sprite* c, uint32_t accent)
 void ClaudeUsage::_render()
 {
     LGFX_Sprite* c = _data.hal->canvas;
-    c->fillScreen(CYBER::BG);
+    CYBER::background(c, CLAUDE_ACCENT);
 
     auto& u = PC_LINK::claudeUsage;
 
@@ -187,13 +187,13 @@ void ClaudeUsage::_render()
      * shadow here — it smeared the digits at this size. */
     char big[8];
     snprintf(big, sizeof(big), "%d", (int)(u.session_pct + 0.5f));
-    c->setFont(&fonts::Font7);
+    c->setFont(CYBER::FONT_SEG());
     int nw = c->textWidth(big);
     c->setFont(CYBER::FONT_VALUE());
     int pw = c->textWidth("%");
     int x0 = RING_CX - (nw + 4 + pw) / 2;
 
-    c->setFont(&fonts::Font7);
+    c->setFont(CYBER::FONT_SEG());
     c->setTextDatum(textdatum_t::middle_left);
     c->setTextColor(u.session_pct >= 80.0f ? accent : CYBER::WHITE);
     c->drawString(big, x0, 90);

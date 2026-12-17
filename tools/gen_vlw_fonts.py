@@ -28,26 +28,61 @@ OUT = ROOT / "src" / "apps" / "utilities" / "cyber_ui" / "fonts"
 # Printable ASCII plus the middle dot and the degree sign.
 CHARS = sorted([chr(c) for c in range(0x20, 0x7F)] + ["·", "°"])  # LovyanGFX binary-searches by code point
 
-# (C identifier, TTF under tools/font_src, pixel size, variable-font instance or None)
-# Inter (OFL, tools/font_src/inter) at the cyber_ui type scale: FONT_SMALL /
-# BODY / LABEL / VALUE. SemiBold: thin strokes are the first thing lost on this
-# small panel at desk distance; it read best on the dial against Medium and
-# Atkinson Hyperlegible.
-FONTS: list[tuple[str, str, int, str | None]] = [
-    ("inter_12", "inter/Inter.ttf", 12, "SemiBold"),
-    ("inter_15", "inter/Inter.ttf", 15, "SemiBold"),
-    ("inter_18", "inter/Inter.ttf", 18, "SemiBold"),
-    ("inter_24", "inter/Inter.ttf", 24, "SemiBold"),
+# (C identifier, TTF under tools/font_src, pixel size, variation). The
+# variation of a variable font is a named instance ("SemiBold") or axis
+# values by axis name ({"Weight": 600, "Roundness": 100}); None = default.
+Variation = str | dict[str, float] | None
+
+# Google Sans Flex (OFL, tools/font_src/googlesansflex; the Pixel Watch
+# typeface) at the cyber_ui type scale: FONT_SMALL / BODY / LABEL / VALUE.
+# SemiBold, square (Roundness 0), optical size = pixel size. Chosen on the
+# dial against Inter, Atkinson Hyperlegible and the rounded variant; SemiBold
+# because thin strokes are the first thing lost at desk distance. The TTF is
+# the upstream variable font cut down to the characters below (all axes
+# kept), so it renders exactly like the original.
+def _gsans(px: int) -> tuple[str, str, int, Variation]:
+    return (f"gsans_{px}", "googlesansflex/GoogleSansFlex-Latin.ttf", px,
+            {"Weight": 600, "Roundness": 0, "Optical Size": px})
+
+
+FONTS: list[tuple[str, str, int, Variation]] = [_gsans(px) for px in (12, 15, 18, 24, 36)] + [
+    # Seven-segment readouts (time, timers, big percentages): DSEG7 Classic
+    # Bold (OFL, tools/font_src/dseg, kept unmodified). Its licence reserves
+    # the name "DSEG", so the converted data is called seg7. 44 px: digits
+    # about as tall as the old bitmap Font7, and "88:88" leaves room for the
+    # watch face's seconds; space and colon are the same width, so a
+    # blinking colon moves nothing.
+    ("seg7_44", "dseg/DSEG7Classic-Bold.ttf", 44, None),
 ]
 
 
-def render_vlw(ttf: Path, size: int, variation: str | None = None) -> bytes:
-    font = ImageFont.truetype(str(ttf), size)
-    if variation:
+# Fonts that only need a few characters (default: CHARS).
+CHARSETS: dict[str, list[str]] = {
+    "seg7_44": list("0123456789:.- "),   # a seven-segment display shows no letters
+}
+
+
+def _apply_variation(font: ImageFont.FreeTypeFont, variation: Variation) -> None:
+    if isinstance(variation, str):
         font.set_variation_by_name(variation)
+    elif variation:
+        axes = font.get_variation_axes()
+        values = [variation.get(a["name"].decode(), a["default"]) for a in axes]
+        font.set_variation_by_axes(values)
+
+
+def _describe(variation: Variation) -> str:
+    if isinstance(variation, dict):
+        return " " + " ".join(f"{k}={v:g}" for k, v in variation.items())
+    return f" {variation}" if variation else ""
+
+
+def render_vlw(ttf: Path, size: int, variation: Variation = None, chars: list[str] | None = None) -> bytes:
+    font = ImageFont.truetype(str(ttf), size)
+    _apply_variation(font, variation)
     ascent, descent = font.getmetrics()
     metrics, bitmaps = [], []
-    for ch in CHARS:
+    for ch in sorted(chars or CHARS):
         if font.getmask(ch).getbbox() is None and ch != " ":
             continue  # not in this font
         advance = round(font.getlength(ch))
@@ -74,17 +109,18 @@ def c_array(name: str, data: bytes, note: str) -> str:
             f"#include <stdint.h>\n\nstatic const uint8_t {name}[{len(data)}] = {{\n{rows}\n}};\n")
 
 
-def write_font(name: str, ttf: Path, size: int, variation: str | None, out_dir: Path = OUT) -> int:
-    data = render_vlw(ttf, size, variation)
+def write_font(name: str, ttf: Path, size: int, variation: Variation, out_dir: Path = OUT,
+               chars: list[str] | None = None) -> int:
+    data = render_vlw(ttf, size, variation, chars)
     out_dir.mkdir(parents=True, exist_ok=True)
-    note = f"{ttf.name}{' ' + variation if variation else ''}, {size} px, VLW"
+    note = f"{ttf.name}{_describe(variation)}, {size} px, VLW"
     (out_dir / f"{name}.h").write_text(c_array(name, data, note), encoding="utf-8")
     return len(data)
 
 
 def main() -> None:
     for name, rel, size, variation in FONTS:
-        n = write_font(name, SRC / rel, size, variation)
+        n = write_font(name, SRC / rel, size, variation, chars=CHARSETS.get(name))
         print(f"{name}: {n} bytes")
 
 

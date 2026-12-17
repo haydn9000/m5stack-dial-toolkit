@@ -16,6 +16,7 @@
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include "utils/dev_remote/dev_remote.h"
+#include "../apps/utilities/cyber_ui/cyber_ui.hpp"
 #include <string.h>
 #include <cmath>
 #include <cstdio>
@@ -131,8 +132,7 @@ namespace HAL
             canvas->drawFastHLine(0, horizon + 1, W, GRID);
 
             /* Neon title with chromatic-aberration glow */
-            canvas->setFont(&fonts::efontCN_24);
-            canvas->setTextSize(1.5);
+            canvas->setFont(CYBER::FONT_TITLE());   // smooth, not a scaled bitmap
             int tx = W / 2, ty = horizon + 28;
             canvas->setTextColor(NEON_MG);
             canvas->drawCenterString("M5-DIAL", tx + 2, ty);
@@ -140,7 +140,6 @@ namespace HAL
             canvas->drawCenterString("M5-DIAL", tx - 2, ty);
             canvas->setTextColor(TFT_WHITE);
             canvas->drawCenterString("M5-DIAL", tx, ty);
-            canvas->setTextSize(1);
 
             canvas->pushSprite(0, 0);
         }
@@ -151,6 +150,8 @@ namespace HAL
             Preferences prefs;
             prefs.begin("settings", true);
             saved_brightness = prefs.getInt("bright", 127);
+            /* Sound mode (More > Sounds): all / alerts only / off. */
+            buzz.setMode((BUZZER::Mode)prefs.getUChar("sound", BUZZER::SOUND_ALL));
             prefs.end();
         }
         if (saved_brightness < 5)   saved_brightness = 5;   /* never fully dark on boot */

@@ -127,7 +127,7 @@ static void _draw_no_data_panel(LGFX_Sprite* c)
 void PcStats::_render()
 {
     LGFX_Sprite* c = _data.hal->canvas;
-    c->fillScreen(CYBER::BG);
+    CYBER::background(c, 0xA98BFF);   // PC Stats' lavender
 
     auto& s = PC_LINK::pcStats;
 
