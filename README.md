@@ -28,6 +28,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 - **PC stats**: CPU, RAM and GPU load with temperatures where the OS exposes them (NVIDIA via NVML, Apple silicon die sensors via IOKit, Windows CPU temperature via LibreHardwareMonitor).
 - **Claude Code status**: whether Claude Code is working, finished, or waiting on you, right on the watch face, with a beep when it needs you. Fed by Claude Code's own hooks (installed by `dial-agent install`), so it works for every session on the computer.
 - **Permission prompts on the dial**: when Claude Code asks to run a command or edit a file, the watch face shows what it wants ("Bash: git push origin main", the project) with a beep. Turn clockwise for Allow, anticlockwise for Deny, press to answer; hold to leave it to the terminal, which keeps its own prompt (whichever answers first wins). Off with `ask = false` under `[claude_code]`.
+- **Notifications from scripts**: `dial-agent notify "Deploy finished"` beeps and shows the text on the watch face for a minute, the way a threshold alert does. Anything that can run a command can talk to the dial: a Makefile, CI, cron.
 - **Volume sync**: the agent reports the computer's output volume and mute state to the dial and applies the levels the dial asks for, so the knob and the computer never drift (macOS via CoreAudio/AppleScript, Windows via pycaw, Linux via PulseAudio/PipeWire `pactl`).
 
 The agent starts at login, finds the dial on USB by itself, reconnects when you unplug and replug it, and falls back to Bluetooth LE when there is no cable. Open an app on the dial and the data is already there.
@@ -48,9 +49,9 @@ Captured from the device's frame buffer with `tools/dial_remote.py`.
 |:---:|:---:|:---:|
 | <img src="img/screens/watch-face-claude.png" alt="Watch face showing that a Claude Code session needs input" width="200"> | <img src="img/screens/claude-forecast.png" alt="Claude usage warning that the session limit lands in 38 minutes at the current pace" width="200"> | <img src="img/screens/watch-face-alert.png" alt="Watch face showing a CPU temperature alert" width="200"> |
 
-| Permission prompt | Turned to Allow | Claude usage forecast |
+| Permission prompt | Turned to Allow | `dial-agent notify` |
 |:---:|:---:|:---:|
-| <img src="img/screens/ask-open.png" alt="Watch face showing a Claude Code permission prompt: Bash: git push origin main, with Deny and Allow" width="200"> | <img src="img/screens/ask-allow.png" alt="The same prompt with Allow selected after a clockwise turn" width="200"> | <img src="img/screens/claude-usage.png" alt="Claude usage gauge" width="200"> |
+| <img src="img/screens/ask-open.png" alt="Watch face showing a Claude Code permission prompt: Bash: git push origin main, with Deny and Allow" width="200"> | <img src="img/screens/ask-allow.png" alt="The same prompt with Allow selected after a clockwise turn" width="200"> | <img src="img/screens/notify.png" alt="Watch face showing a line sent with dial-agent notify" width="200"> |
 
 | Timer | Stopwatch | Pomodoro |
 |:---:|:---:|:---:|
@@ -99,6 +100,7 @@ The **volume knob** needs nothing extra while the agent is running on USB: open 
 | `dial-agent update` | Check GitHub now and install a newer version (the running agent restarts on it). |
 | `dial-agent run` | Run in the foreground with logs (`-v` for debug). Ctrl-C stops it. |
 | `dial-agent config` | Print the config file and its path. |
+| `dial-agent notify "Deploy finished"` | Beep and show the text on the watch face for a minute, from any script, CI job or cron entry (ASCII, 31 characters fit). |
 | `dial-agent pause` / `resume` | Release the dial's serial port (for flashing or `dial_remote.py`) and take it back. |
 | `dial-agent hooks install` / `uninstall` | Add or remove the Claude Code hooks that report session status (`install` / `uninstall` do this too). |
 

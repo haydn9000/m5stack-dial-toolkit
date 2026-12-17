@@ -6,6 +6,8 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- `dial-agent notify "Deploy finished"`: beep and show a line on the watch face from any script, CI job
+  or cron entry, like a threshold alert.
 - Answer Claude Code's permission prompts from the dial: the watch face shows what Claude wants to run
   or edit, turn clockwise for Allow or anticlockwise for Deny and press; hold leaves it to the terminal.
   A `PermissionRequest` hook is added by `dial-agent install` (`dial-agent hooks install` on an existing

@@ -263,6 +263,22 @@ def cmd_event(args) -> int:  # noqa: ARG001
     return 0
 
 
+def cmd_notify(args) -> int:
+    """Beep and show a line on the watch face, from a script or a CI job."""
+    from .notify import TEXT_MAX, clean, post
+
+    text = " ".join(args.text)
+    if not post(text):
+        print("dial-agent notify: nothing to show", file=sys.stderr)
+        return 2
+    if len(" ".join(text.split())) > TEXT_MAX:
+        print(f"dial-agent notify: cut to {TEXT_MAX} characters: {clean(text)}", file=sys.stderr)
+    st = read_state() or {}
+    if time.time() - st.get("updated", 0) >= 10 or st.get("link") in (None, "stopped"):
+        print("dial-agent notify: no running agent; shown if one starts within a minute", file=sys.stderr)
+    return 0
+
+
 def cmd_pause(args) -> int:  # noqa: ARG001
     pause()
     print("paused: the agent releases the dial's port within a second (dial-agent resume to hand it back)")
@@ -292,6 +308,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("config", help="print the config file and its path").set_defaults(func=cmd_config)
     sub.add_parser("install", help="start now and at every login").set_defaults(func=cmd_install)
     sub.add_parser("uninstall", help="remove the login item").set_defaults(func=cmd_uninstall)
+    n = sub.add_parser("notify", help="beep and show a line on the watch face (from scripts, CI, cron)")
+    n.add_argument("text", nargs="+", help="what to show; ASCII, 31 characters fit")
+    n.set_defaults(func=cmd_notify)
     sub.add_parser("pause", help="release the dial's serial port (for flashing / dial_remote)").set_defaults(func=cmd_pause)
     sub.add_parser("resume", help="take the port back after pause").set_defaults(func=cmd_resume)
     h = sub.add_parser("hooks", help="install/uninstall the Claude Code hooks that report session status")

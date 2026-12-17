@@ -118,4 +118,6 @@ def build_sources(config: Config) -> list[Source]:
         sources.append(ClaudeCode(config.claude_code.interval))
         if config.claude_code.ask:
             sources.append(ClaudeAsk())
+    from ..notify import Inbox
+    sources.append(Inbox())
     return sources

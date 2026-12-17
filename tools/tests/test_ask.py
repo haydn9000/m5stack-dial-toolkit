@@ -101,9 +101,9 @@ def test_config_ask_switch_and_source_list():
     off = Config.from_toml("[claude_code]\nask = false\n")
     assert off.claude_code.ask is False and off.claude_code.enabled
     names = [s.name for s in build_sources(Config.from_toml("[sysstats]\nenabled = false\n[claude]\nenabled = false\n[volume]\nenabled = false\n"))]
-    assert names == ["claude_code", "claude_ask"]
+    assert names == ["claude_code", "claude_ask", "notify"]
     names = [s.name for s in build_sources(Config.from_toml("[sysstats]\nenabled = false\n[claude]\nenabled = false\n[volume]\nenabled = false\n[claude_code]\nask = false\n"))]
-    assert names == ["claude_code"]
+    assert names == ["claude_code", "notify"]
 
 
 def test_permission_hook_is_installed_with_a_long_timeout(tmp_path):
