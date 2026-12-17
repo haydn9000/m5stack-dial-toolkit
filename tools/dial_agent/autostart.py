@@ -158,8 +158,9 @@ def start_detached(cmd: list[str]) -> bool:
         log.info("WMI could not start %s (code %s)", cmd[0], rv)
     except Exception as e:  # noqa: BLE001
         log.info("WMI start failed (%s); starting %s directly", e, cmd[0])
-    base = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            | subprocess.CREATE_NO_WINDOW)
+    # A hidden console, not DETACHED_PROCESS: with no console at all, the
+    # Python that uv's launcher starts opens a visible one of its own.
+    base = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     for flags in (base | subprocess.CREATE_BREAKAWAY_FROM_JOB, base):
         try:
             subprocess.Popen(cmd, creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
