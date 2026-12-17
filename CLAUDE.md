@@ -30,7 +30,7 @@ dial-agent install            # run now + at login (launchd / Startup folder / s
 dial-agent status | config | pause | resume | uninstall
 ```
 
-CI (`.github/workflows/ci.yml`, SHA-pinned actions kept current by Dependabot) runs ruff + pytest + `dial-agent --version`/`config` on ubuntu/macos/windows and `pio run` on ubuntu with the platform cached; firmware binaries are a workflow artifact. Keep `CHANGELOG.md` → Unreleased updated for user-visible changes; bumping the version needs a dated `## x.y.z (YYYY-MM-DD)` heading there.
+CI (`.github/workflows/ci.yml`, SHA-pinned actions kept current by Dependabot) runs ruff + pytest + `dial-agent --version`/`config` on ubuntu and windows (macOS runners queued for 10-20 min or dropped jobs, and the agent is tested on this Mac by hand; the ruleset on main requires the ubuntu, windows and firmware checks) and `pio run` on ubuntu with the platform cached; firmware binaries are a workflow artifact. Keep `CHANGELOG.md` → Unreleased updated for user-visible changes; bumping the version needs a dated `## x.y.z (YYYY-MM-DD)` heading there.
 
 The platform is pinned to `espressif32 @ ^6.9.0` (Arduino core 2.0.x / IDF 4.4). The 3.x core (platform 50+/9.x) drops the legacy `driver/pcnt.h` and i2c drivers this code uses, so an unpinned build fails on a fresh machine.
 
