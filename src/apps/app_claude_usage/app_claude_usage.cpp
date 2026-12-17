@@ -111,11 +111,11 @@ static void _draw_no_data_panel(LGFX_Sprite* c, uint32_t accent)
     _asterisk_mark(c, 120, 62, 16, accent);
 
     c->setTextDatum(textdatum_t::middle_center);
-    c->setFont(&fonts::Font4);
+    c->setFont(CYBER::FONT_VALUE());
     c->setTextColor(CYBER::WHITE);
     c->drawString("Claude", 120, 100);
 
-    c->setFont(&fonts::Font2);
+    c->setFont(CYBER::FONT_SMALL());
     c->setTextColor(CYBER::blend(accent, CYBER::WHITE, 0.4f));
     c->drawString("waiting for data...", 120, 128);
 
@@ -125,7 +125,7 @@ static void _draw_no_data_panel(LGFX_Sprite* c, uint32_t accent)
     c->drawString("Run dial-agent on your PC", 120, 162);
     c->drawString("USB or BLE  M5DIAL-001", 120, 180);
 
-    c->setFont(&fonts::Font0);
+    c->setFont(CYBER::FONT_SMALL());
     c->setTextColor(CYBER::DIMTEXT);
     c->drawString(PC_LINK::bleAddress(), 120, 198);
 }
@@ -157,7 +157,7 @@ void ClaudeUsage::_render()
     uint32_t hlCol;
     bool session = GLANCE::headline(hl, sizeof(hl), hlCol);
     c->setTextDatum(textdatum_t::middle_center);
-    c->setFont(&fonts::Font2);
+    c->setFont(CYBER::FONT_SMALL());
     if (!stale && session)
     {
         /* What Claude Code is doing right now beats the static label. */
@@ -189,7 +189,7 @@ void ClaudeUsage::_render()
     snprintf(big, sizeof(big), "%d", (int)(u.session_pct + 0.5f));
     c->setFont(&fonts::Font7);
     int nw = c->textWidth(big);
-    c->setFont(&fonts::Font4);
+    c->setFont(CYBER::FONT_VALUE());
     int pw = c->textWidth("%");
     int x0 = RING_CX - (nw + 4 + pw) / 2;
 
@@ -197,7 +197,7 @@ void ClaudeUsage::_render()
     c->setTextDatum(textdatum_t::middle_left);
     c->setTextColor(u.session_pct >= 80.0f ? accent : CYBER::WHITE);
     c->drawString(big, x0, 90);
-    c->setFont(&fonts::Font4);
+    c->setFont(CYBER::FONT_VALUE());
     c->setTextDatum(textdatum_t::bottom_left);
     c->setTextColor(accent);
     c->drawString("%", x0 + nw + 4, 112);
@@ -206,7 +206,7 @@ void ClaudeUsage::_render()
      * forecast says the limit lands before the reset, that warning in
      * amber (the one case where knowing the pace changes what you do). */
     char rs[24], line[40];
-    c->setFont(&fonts::Font2);
+    c->setFont(CYBER::FONT_SMALL());
     c->setTextDatum(textdatum_t::middle_center);
     if (u.session_limit_mins >= 0)
     {
@@ -237,7 +237,7 @@ void ClaudeUsage::_render()
         snprintf(wl, sizeof(wl), "WEEK / %s", u.weekly_name);
         for (char* q = wl; *q; q++) *q = toupper((unsigned char)*q);
     }
-    c->setFont(&fonts::Font2);
+    c->setFont(CYBER::FONT_SMALL());
     c->setTextDatum(textdatum_t::middle_left);
     c->setTextColor(CYBER::SLATE);
     c->drawString(wl, WX, 166);

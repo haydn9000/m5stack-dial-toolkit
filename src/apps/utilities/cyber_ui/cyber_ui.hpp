@@ -51,12 +51,17 @@ namespace CYBER
     }
 
     /* Type scale for the round 240px panel. Everything that has to be read
-     * is DejaVu (a clean sans with real lowercase) at 12/18/24px; Font7's
-     * seven-segment digits are kept for the hero readout only. Font0 (6x8)
-     * is too small to read at arm's length and is not used for content. */
-    inline const lgfx::IFont* FONT_SMALL()  { return &fonts::DejaVu12; }
-    inline const lgfx::IFont* FONT_LABEL()  { return &fonts::DejaVu18; }
-    inline const lgfx::IFont* FONT_VALUE()  { return &fonts::DejaVu24; }
+     * is Inter SemiBold at 12/15/18/24px, as smooth (anti-aliased VLW) fonts so
+     * edges blend into the ground instead of stair-stepping; Font7's
+     * seven-segment digits are kept for the hero readout only. The fonts
+     * carry the middle dot and the degree sign as well as ASCII.
+     * smoothFont() (cyber_ui_fonts.cpp) loads each once and falls back to
+     * the bitmap DejaVu of the same size if that fails. */
+    const lgfx::IFont* smoothFont(int px);
+    inline const lgfx::IFont* FONT_SMALL()  { return smoothFont(12); }
+    inline const lgfx::IFont* FONT_BODY()   { return smoothFont(15); }
+    inline const lgfx::IFont* FONT_LABEL()  { return smoothFont(18); }
+    inline const lgfx::IFont* FONT_VALUE()  { return smoothFont(24); }
 
     inline void text(LGFX_Sprite* c, const char* t, int x, int y, const lgfx::IFont* f,
                      uint32_t col, textdatum_t datum = textdatum_t::middle_center)

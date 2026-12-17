@@ -13,6 +13,7 @@
 #include "../utilities/time_sync/time_sync.h"
 #include "../utilities/pc_link/pc_link.h"
 #include <math.h>
+#include <algorithm>
 
 
 using namespace MOONCAKE::USER_APP;
@@ -197,138 +198,99 @@ static void wf_text(LGFX_Sprite* c, const char* t, int y, uint32_t col,
 
 /* Claude usage, as on the Claude screen: same staleness rule. */
 static const uint32_t USAGE_STALE_MS = 90000;
+static const uint32_t CLAUDE_CORAL   = 0xD97757;   // the Claude screen's accent
 
-/* Phonebox's clock status-line colours: quiet below 80%, amber from 80%,
- * red from 95%. */
-static uint32_t _usage_col(float pct)
+/* Level colours, like phonebox's clock: Claude's coral below 80%, amber
+ * from 80%, red from 95%. */
+static uint32_t _level_col(float pct, uint32_t normal)
 {
     if (pct >= 95.0f) return CYBER::RED;
     if (pct >= 80.0f) return CYBER::AMBER;
-    return CYBER::SLATE;
+    return normal;
 }
 
-static void _fmt_mins(char* dst, size_t n, int mins)
+/* "2h32m" / "38m" / "3d4h": as short as possible for the big readout. */
+static void _fmt_short(char* dst, size_t n, int mins)
 {
     if (mins < 0) mins = 0;
     int d = mins / 1440, h = (mins % 1440) / 60, m = mins % 60;
-    if (d > 0)      snprintf(dst, n, "%dd %dh", d, h);
-    else if (h > 0) snprintf(dst, n, "%dh %02dm", h, m);
+    if (d > 0)      snprintf(dst, n, "%dd%dh", d, h);
+    else if (h > 0) snprintf(dst, n, "%dh%02dm", h, m);
     else            snprintf(dst, n, "%dm", m);
 }
 
-/* Text bent along the bottom of the face, just inside the rim ticks: each
- * glyph is drawn upright at twice the size (DejaVu24) into one small reusable
- * sprite (2 KB, freed when the watch face closes) and pushed rotated and halved
- * with anti-aliasing onto a circle of radius ARC_R, reading left to right
- * with its top towards the centre. Supersampled like this, 12 px text stays
- * crisp at any angle; drawn at 12 px and rotated it came out jagged or blurred. */
-static const float  ARC_R     = 93.0f;
-static const int    GLYPH     = 32;   // 2x glyph box
-static const uint32_t GLYPH_KEY = 0x0000FF;   // transparent: not a text colour
-static LGFX_Sprite* s_glyph   = nullptr;
-
-static void _arc_free()
+static bool _usage_fresh()
 {
-    if (s_glyph)
-    {
-        s_glyph->deleteSprite();
-        delete s_glyph;
-        s_glyph = nullptr;
-    }
+    return PC_LINK::claudeUsage.valid &&
+           PC_LINK::fresh(PC_LINK::claudeUsageAtMs, USAGE_STALE_MS);
 }
 
-static float _arc_width(LGFX_Sprite* c, const char* s)
+/* Rings: the session ring lies on the rim, over the ticks (no track, so the
+ * unfilled part still shows them); the weekly ring sits just inside it with a
+ * dim track. Text keeps to the circle inside both (radius CLEAR_R). */
+static const int SESSION_R0 = 107, SESSION_R1 = 113;
+static const int WEEK_R0    = 100, WEEK_R1    = 104;
+static const int CLEAR_R    = 97;
+
+/* Width clear of the rings for a line of text occupying rows y0..y1. */
+static int _clear_width(int y0, int y1)
 {
-    char ch[2] = {0, 0};
-    float w = 0.0f;
-    c->setFont(CYBER::FONT_VALUE());
-    for (const char* p = s; *p; p++)
-    {
-        ch[0] = *p;
-        w += c->textWidth(ch) / 2.0f;
-    }
-    return w;
+    int dy = std::max(abs(y0 - CY), abs(y1 - CY));
+    if (dy >= CLEAR_R) return 0;
+    return (int)(2.0f * sqrtf((float)(CLEAR_R * CLEAR_R - dy * dy)));
 }
 
-/* Draws s from arc position pos (px along the arc from the left end, which
- * sits at start_deg) and advances pos past it. */
-static void _arc_draw(LGFX_Sprite* c, const char* s, uint32_t col, float& pos, float start_deg)
-{
-    if (!s_glyph)
-    {
-        s_glyph = new LGFX_Sprite(c);
-        s_glyph->setColorDepth(16);
-        if (!s_glyph->createSprite(GLYPH, GLYPH))
-        {
-            delete s_glyph;
-            s_glyph = nullptr;
-            return;
-        }
-        s_glyph->setPivot(GLYPH / 2.0f, GLYPH / 2.0f);
-    }
-    s_glyph->setFont(CYBER::FONT_VALUE());
-    s_glyph->setTextDatum(textdatum_t::middle_center);
-    s_glyph->setTextColor(col);
-
-    char ch[2] = {0, 0};
-    for (const char* p = s; *p; p++)
-    {
-        ch[0] = *p;
-        float w = s_glyph->textWidth(ch) / 2.0f;
-        float a = start_deg - (pos + w / 2.0f) / ARC_R / DEG;
-        pos += w;
-        if (*p == ' ')
-            continue;
-        s_glyph->fillSprite(GLYPH_KEY);
-        s_glyph->drawString(ch, GLYPH / 2, GLYPH / 2);
-        s_glyph->pushRotateZoomWithAA(c, CX + ARC_R * cosf(a * DEG), CY + ARC_R * sinf(a * DEG),
-                                      a - 90.0f, 0.5f, 0.5f, GLYPH_KEY);
-    }
-}
-
-/* Claude usage along the bottom: "Claude 26% · Week 7%", or the pace
- * warning ("limit in 38m", amber) in place of the weekly figure when the
- * session limit lands before the reset. Only while the reading is fresh — a
- * clock must never show an old number as if it were current. */
-static bool wf_usage(LGFX_Sprite* c)
+/* Session % and weekly %, both from 12 o'clock clockwise. From across the
+ * desk the colour and length carry the level without reading a word. */
+static void wf_usage_rings(LGFX_Sprite* c)
 {
     const PC_LINK::ClaudeUsageData& u = PC_LINK::claudeUsage;
-    if (!u.valid || !PC_LINK::fresh(PC_LINK::claudeUsageAtMs, USAGE_STALE_MS))
-        return false;
 
-    char a[24], b[32], t[16];
-    snprintf(a, sizeof(a), "Claude %d%%", (int)lroundf(u.session_pct));
-    uint32_t ca = _usage_col(u.session_pct), cb;
+    float s = fminf(fmaxf(u.session_pct, 0.0f), 100.0f);
+    if (s >= 0.5f)
+        c->fillArc(CX, CY, SESSION_R0, SESSION_R1, -90.0f, -90.0f + 3.6f * s,
+                   _level_col(s, CLAUDE_CORAL));
+
+    float w = fminf(fmaxf(u.weekly_pct, 0.0f), 100.0f);
+    c->fillArc(CX, CY, WEEK_R0, WEEK_R1, 0.0f, 360.0f, CYBER::blend(CYBER::BORDER, CYBER::BG, 0.7f));
+    if (w >= 0.5f)
+        c->fillArc(CX, CY, WEEK_R0, WEEK_R1, -90.0f, -90.0f + 3.6f * w,
+                   _level_col(w, CYBER::blend(CYBER::CYAN, CYBER::BG, 0.8f)));
+}
+
+/* The session % big under the date in Claude's coral (like its ring, and
+ * apart from the white time), amber / red past 80 / 95%; with the time
+ * left at the current pace beside it (amber) when the agent's forecast says
+ * the limit lands before the reset, if that fits inside the rings — the
+ * amber ring already says so when it does not. */
+static void wf_usage_number(LGFX_Sprite* c, int y)
+{
+    const PC_LINK::ClaudeUsageData& u = PC_LINK::claudeUsage;
+    char a[8];
+    snprintf(a, sizeof(a), "%d%%", (int)lroundf(u.session_pct));
+    uint32_t ca = _level_col(u.session_pct, CLAUDE_CORAL);
+
+    c->setFont(CYBER::FONT_LABEL());
+    int wa = c->textWidth(a), h = c->fontHeight();
+    char b[12] = "";
+    int wb = 0;
+    const int GAP = 8;
     if (u.session_limit_mins >= 0)
     {
-        _fmt_mins(t, sizeof(t), u.session_limit_mins);
-        snprintf(b, sizeof(b), "limit in %s", t);
-        cb = CYBER::AMBER;
+        _fmt_short(b, sizeof(b), u.session_limit_mins);
+        c->setFont(CYBER::FONT_BODY());
+        wb = c->textWidth(b);
+        if (wa + GAP + wb > _clear_width(y - h / 2, y + h / 2))
+            b[0] = 0, wb = 0;
     }
-    else
+    if (!b[0])
     {
-        snprintf(b, sizeof(b), "Week %d%%", (int)lroundf(u.weekly_pct));
-        cb = _usage_col(u.weekly_pct);
+        wf_text(c, a, y, ca, CYBER::FONT_LABEL());
+        return;
     }
-
-    /* Bent along the bottom of the face: up to ~110 degrees of arc. */
-    const float GAP = 14.0f, MAX_LEN = ARC_R * 110.0f * DEG;
-    float wa = _arc_width(c, a), wb = _arc_width(c, b);
-    if (wa + GAP + wb > MAX_LEN && u.session_limit_mins >= 0)
-    {
-        snprintf(b, sizeof(b), "limit %s", t);
-        wb = _arc_width(c, b);
-    }
-    /* Left to right along the bottom = decreasing angle from the left end. */
-    float start = 90.0f + (wa + GAP + wb) / ARC_R / DEG / 2.0f;
-    float pos = 0.0f;
-    _arc_draw(c, a, ca, pos, start);
-    float dot = (start - (pos + GAP / 2.0f) / ARC_R / DEG) * DEG;
-    c->fillCircle(CX + (int)lroundf(ARC_R * cosf(dot)), CY + (int)lroundf(ARC_R * sinf(dot)), 1,
-                  CYBER::blend(CYBER::SLATE, CYBER::BG, 0.6f));
-    pos += GAP;
-    _arc_draw(c, b, cb, pos, start);
-    return true;
+    int x0 = CX - (wa + GAP + wb) / 2;
+    CYBER::text(c, a, x0, y, CYBER::FONT_LABEL(), ca, textdatum_t::middle_left);
+    CYBER::text(c, b, x0 + wa + GAP, y + 1, CYBER::FONT_BODY(), CYBER::AMBER, textdatum_t::middle_left);
 }
 
 
@@ -343,6 +305,9 @@ void Watchface::_render_time(float sec_float)
     wf_background(c, accent);
     wf_sweep_trail(c, sec_float, hand_accent);   // under the rim
     wf_rim(c, sec_float, accent);
+    bool usage = _usage_fresh();
+    if (usage)
+        wf_usage_rings(c);                       // over the trail, under the hand
     wf_sweep_head(c, sec_float, hand_accent);    // over the rim
 
     /* Eyebrow, most important first: an alert from dial-agent or Claude
@@ -354,16 +319,25 @@ void Watchface::_render_time(float sec_float)
         char sync[32];
         bool fresh = TIME_SYNC::statusLine(sync, sizeof(sync));
         bool claude = GLANCE::eyebrow(line, sizeof(line), col);
+        const char* t;
+        uint32_t tc;
         if (claude && GLANCE::urgent())
-            wf_text(c, line, 58, col);
+            t = line, tc = col;
         else if (!fresh)
-            wf_text(c, sync, 58, CYBER::blend(CYBER::SLATE, CYBER::BG, 0.75f));
+            t = sync, tc = CYBER::blend(CYBER::SLATE, CYBER::WHITE, 0.6f);
         else if (claude)
-            wf_text(c, line, 58, col);
+            t = line, tc = col;
         else if (_data.now.tm_min == 0)
-            wf_text(c, "Top of the hour", 58, CYBER::AMBER);
+            t = "Top of the hour", tc = CYBER::AMBER;
         else
-            wf_text(c, sync, 58, CYBER::blend(CYBER::GREEN, CYBER::BG, 0.75f));
+            t = sync, tc = CYBER::GREEN;
+        /* Body size (15 px); the small size only if it would not fit
+         * inside the rings at this height. */
+        const int EY = 70;
+        c->setFont(CYBER::FONT_BODY());
+        int eh = c->fontHeight();
+        bool fits = c->textWidth(t) <= _clear_width(EY - eh / 2, EY + eh / 2);
+        wf_text(c, t, EY, tc, fits ? CYBER::FONT_BODY() : CYBER::FONT_SMALL());
     }
 
     /* Centre HH:MM (Font7); colon blinks on the half-second.
@@ -375,20 +349,30 @@ void Watchface::_render_time(float sec_float)
              _data.now.tm_hour, colon ? ':' : ' ', _data.now.tm_min);
     char shown[8];
     CYBER::scrambleTime(shown, big, bootMs);
-    CYBER::bigTime(c, shown, CYBER::WHITE);
 
-    /* Weekday + date, the quiet seconds numeral, then Claude usage bent
-     * along the bottom of the face. */
+    /* HH:MM with the seconds beside it, smaller and quieter, on the same
+     * baseline, like a digital watch. Laid out with the colon in place so
+     * nothing shifts while it blinks. */
+    char secs[4];
+    snprintf(secs, sizeof(secs), "%02d", _data.now.tm_sec);
+    const int TY = 118, SGAP = 5;
+    c->setFont(&fonts::Font7);
+    int wt = c->textWidth("88:88"), th = c->fontHeight();
+    c->setFont(CYBER::FONT_LABEL());
+    int ws = c->textWidth("88");
+    int x0 = CX - (wt + SGAP + ws) / 2;
+    CYBER::text(c, shown, x0, TY, &fonts::Font7, CYBER::WHITE, textdatum_t::middle_left);
+    CYBER::text(c, secs, x0 + wt + SGAP, TY + th / 2 - 1, CYBER::FONT_LABEL(), CYBER::SLATE,
+                textdatum_t::baseline_left);
+
+    /* Weekday + date, then the Claude session % big at the bottom. */
     char date[20];
     snprintf(date, sizeof(date), "%s %d %s",
              dow_name(_data.now.tm_wday), _data.now.tm_mday, mon_name(_data.now.tm_mon));
-    wf_text(c, date, 164, CYBER::blend(accent, CYBER::WHITE, 0.45f), CYBER::FONT_LABEL());
+    wf_text(c, date, usage ? 160 : 166, CYBER::blend(accent, CYBER::WHITE, 0.45f), CYBER::FONT_LABEL());
 
-    char secs[4];
-    snprintf(secs, sizeof(secs), "%02d", _data.now.tm_sec);
-    wf_text(c, secs, 190, CYBER::SLATE, CYBER::FONT_LABEL());
-
-    wf_usage(c);
+    if (usage)
+        wf_usage_number(c, 186);
 
     _canvas_update();
 }
@@ -511,5 +495,4 @@ void Watchface::onRunning()
 void Watchface::onDestroy()
 {
     _log("onDestroy");
-    _arc_free();   // internal RAM is tight; give the glyph sprite back
 }
