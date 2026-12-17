@@ -342,28 +342,35 @@ void Watchface::_render_time(float sec_float)
         wf_text(c, t, EY, tc, fits ? CYBER::FONT_BODY() : CYBER::FONT_SMALL());
     }
 
-    /* Centre HH:MM (Font7); colon blinks on the half-second.
+    /* Centre HH:MM (seven-segment); the colon blinks on the half-second.
      * On open it scrambles into place (shared boot-in decrypt). */
     uint32_t bootMs = millis() - _data.boot_start;
     char big[8];
     bool colon = (millis() - _data.sec_epoch) < 500;
-    snprintf(big, sizeof(big), "%02d%c%02d",
-             _data.now.tm_hour, colon ? ':' : ' ', _data.now.tm_min);
+    snprintf(big, sizeof(big), "%02d:%02d", _data.now.tm_hour, _data.now.tm_min);
     char shown[8];
     CYBER::scrambleTime(shown, big, bootMs);
 
     /* HH:MM with the seconds beside it, smaller and quieter, on the same
-     * baseline, like a digital watch. Laid out with the colon in place so
-     * nothing shifts while it blinks. */
+     * baseline, like a digital watch. Hours, colon and minutes go at fixed
+     * positions and the colon blinks by dimming to a ghost segment, as on an
+     * LCD clock: swapping it for a space moved the minutes, because
+     * LovyanGFX draws a smooth font's space at its own width, not the
+     * font's. */
     char secs[4];
     snprintf(secs, sizeof(secs), "%02d", _data.now.tm_sec);
     const int TY = 118, SGAP = 5;
     c->setFont(CYBER::FONT_SEG());
-    int wt = c->textWidth("88:88"), th = c->fontHeight();
+    int wd = c->textWidth("88"), wc = c->textWidth(":"), th = c->fontHeight();
+    int wt = wd + wc + wd;
     c->setFont(CYBER::FONT_LABEL());
     int ws = c->textWidth("88");
     int x0 = CX - (wt + SGAP + ws) / 2;
-    CYBER::text(c, shown, x0, TY, CYBER::FONT_SEG(), CYBER::WHITE, textdatum_t::middle_left);
+    char hh[3] = {shown[0], shown[1], 0}, mm[3] = {shown[3], shown[4], 0};
+    CYBER::text(c, hh, x0, TY, CYBER::FONT_SEG(), CYBER::WHITE, textdatum_t::middle_left);
+    CYBER::text(c, ":", x0 + wd, TY, CYBER::FONT_SEG(),
+                colon ? CYBER::WHITE : CYBER::blend(CYBER::WHITE, CYBER::BG, 0.18f), textdatum_t::middle_left);
+    CYBER::text(c, mm, x0 + wd + wc, TY, CYBER::FONT_SEG(), CYBER::WHITE, textdatum_t::middle_left);
     CYBER::text(c, secs, x0 + wt + SGAP, TY + th / 2 - 1, CYBER::FONT_LABEL(), CYBER::SLATE,
                 textdatum_t::baseline_left);
 

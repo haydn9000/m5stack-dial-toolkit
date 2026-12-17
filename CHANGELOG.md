@@ -6,6 +6,9 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- Watch face: the minutes no longer jump sideways when the colon blinks. The colon now dims to a ghost
+  segment, like an LCD clock, instead of being swapped for a space (LovyanGFX draws a smooth font's
+  space at its own width).
 - Sound styles (More > Sounds > Style): Soft (quiet, low clicks; the new default), Neon (the previous
   sounds), Glitch, Synth and Arcade. Each plays a short demo while you choose; the style is remembered.
   The Sounds screen now has two settings: press for the next one, hold to save.
