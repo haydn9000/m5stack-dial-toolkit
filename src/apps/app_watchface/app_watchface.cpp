@@ -199,6 +199,8 @@ static void wf_text(LGFX_Sprite* c, const char* t, int y, uint32_t col,
     CYBER::text(c, t, CX, y, font, col);
 }
 
+static int _wrap(LGFX_Sprite* c, const char* t, int width, char lines[][48], int max_lines);
+
 /* Claude usage, as on the Claude screen: same staleness rule. */
 static const uint32_t USAGE_STALE_MS = 90000;
 static const uint32_t CLAUDE_CORAL   = 0xD97757;   // the Claude screen's accent
@@ -334,13 +336,29 @@ void Watchface::_render_time(float sec_float)
             t = "Top of the hour", tc = CYBER::AMBER;
         else
             t = sync, tc = CYBER::GREEN;
-        /* Body size (15 px); the small size only if it would not fit
-         * inside the rings at this height. */
+        /* Body size (15 px); the small size if it would not fit inside
+         * the rings at this height; and two small lines above the time if
+         * even that is too wide (a long `dial-agent notify` line). */
         const int EY = 70;
         c->setFont(CYBER::FONT_BODY());
         int eh = c->fontHeight();
-        bool fits = c->textWidth(t) <= _clear_width(EY - eh / 2, EY + eh / 2);
-        wf_text(c, t, EY, tc, fits ? CYBER::FONT_BODY() : CYBER::FONT_SMALL());
+        int width = _clear_width(EY - eh / 2, EY + eh / 2);
+        if (c->textWidth(t) <= width)
+            wf_text(c, t, EY, tc, CYBER::FONT_BODY());
+        else
+        {
+            c->setFont(CYBER::FONT_SMALL());
+            if (c->textWidth(t) <= width)
+                wf_text(c, t, EY, tc, CYBER::FONT_SMALL());
+            else
+            {
+                const int Y0 = 61, Y1 = 77;          // both clear of the 7-segment digits
+                char lines[2][48];
+                int n = _wrap(c, t, _clear_width(Y0 - 6, Y0 + 6), lines, 2);
+                for (int i = 0; i < n; i++)
+                    wf_text(c, lines[i], i == 0 ? Y0 : Y1, tc, CYBER::FONT_SMALL());
+            }
+        }
     }
 
     /* Centre HH:MM (seven-segment); the colon blinks on the half-second.

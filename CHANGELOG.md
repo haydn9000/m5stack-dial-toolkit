@@ -6,6 +6,8 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- Watch face: a long alert or notify line wraps onto two small lines above the time instead of
+  running into the usage rings.
 - `dial-agent notify "Deploy finished"`: beep and show a line on the watch face from any script, CI job
   or cron entry, like a threshold alert.
 - Answer Claude Code's permission prompts from the dial: the watch face shows what Claude wants to run
