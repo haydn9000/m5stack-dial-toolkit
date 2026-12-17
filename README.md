@@ -19,7 +19,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 - **Timer, stopwatch, pomodoro**: a countdown with a loud resonant alarm, a centisecond stopwatch, and focus/break cycles with session dots.
 - **Brightness**: 0–100 %, remembered across reboots.
 - **Internet time**: keeps the clock right over Wi-Fi (NTP), set up from your phone with a QR code. Shows how far the clock had drifted.
-- **Sounds**: all sounds, alerts only (alarms and Claude, no clicks), or off; in the More menu, remembered across reboots.
+- **Sounds**: all sounds, alerts only (alarms and Claude, no clicks), or off, in one of five styles (Soft, the quiet default, Neon, Glitch, Synth, Arcade) with a demo of each; in the More menu, remembered across reboots.
 - **More menu**: Set Time, Internet Time, Sounds, Deep Sleep, Power Off.
 
 **From your computer** (via `dial-agent`)

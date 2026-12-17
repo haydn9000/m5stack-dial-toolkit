@@ -6,6 +6,9 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- Sound styles (More > Sounds > Style): Soft (quiet, low clicks; the new default), Neon (the previous
+  sounds), Glitch, Synth and Arcade. Each plays a short demo while you choose; the style is remembered.
+  The Sounds screen now has two settings: press for the next one, hold to save.
 - Smooth (anti-aliased) fonts replace the pixel fonts in every app: Google Sans Flex SemiBold sized for
   reading at desk distance (12/15/18/24 px, with the middle dot and degree sign) and smooth DSEG7
   seven-segment digits for the time and the big readouts. `tools/gen_vlw_fonts.py` converts them. The
