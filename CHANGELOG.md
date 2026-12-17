@@ -6,13 +6,14 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- Watch face: Claude usage under the date ("Claude 17% · Week 9%"), amber from 80% and red from 95%,
+  or the pace warning ("limit 38m") when the session limit lands before the reset. Shown only while
+  the reading is fresh; the seconds numeral returns otherwise.
 - On Windows the agent restarted after a self-update showed a console window, and closing it stopped
   the agent. It now starts with a hidden console, like the login item.
-
 - Claude Code status never reached the dial on Windows: Claude Code runs hooks through bash there,
   which ate the backslashes of the hook's `C:\Users\...\dial-agent.exe` path. Hooks now use a quoted
   forward-slash path, and the agent rewrites outdated hooks when it starts, so updates carry such fixes.
-
 - The agent updates itself like phonebox: installed from GitHub (`uv tool install git+https://...`),
   it checks its branch every 6 hours, reinstalls with uv when a newer commit lands and restarts on it.
   `dial-agent update` checks now, `status` shows the commit and last check, `[update] auto = false`
@@ -25,7 +26,6 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 - On Windows the agent that `dial-agent install` starts right away could die silently a little later:
   it was a child of the terminal's job. It is now started through WMI, outside any job (the update
   helper too).
-
 - CI on GitHub Actions: the agent's tests and lint on macOS, Windows and Linux, a smoke run of the
   installed command, the docs-vs-code checks, and a PlatformIO firmware build whose binaries are kept as
   a workflow artifact. Dependabot keeps the pinned actions and Python packages current.
