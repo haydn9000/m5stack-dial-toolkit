@@ -200,7 +200,9 @@ with open(a["log"], "w", encoding="utf-8") as log:
             break
 with open(a["result"], "w", encoding="utf-8") as f:
     f.write(str(code))
-subprocess.Popen(a["agent"], creationflags=NO_WINDOW | 0x00000008 | 0x00000200,  # DETACHED, NEW_GROUP
+# A hidden console (not DETACHED: then the Python uv's launcher starts opens a
+# visible console window, and closing it stops the agent).
+subprocess.Popen(a["agent"], creationflags=NO_WINDOW | 0x00000200,  # NEW_PROCESS_GROUP
                  close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                  stderr=subprocess.DEVNULL)
 """

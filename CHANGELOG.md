@@ -6,6 +6,9 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- On Windows the agent restarted after a self-update showed a console window, and closing it stopped
+  the agent. It now starts with a hidden console, like the login item.
+
 - Claude Code status never reached the dial on Windows: Claude Code runs hooks through bash there,
   which ate the backslashes of the hook's `C:\Users\...\dial-agent.exe` path. Hooks now use a quoted
   forward-slash path, and the agent rewrites outdated hooks when it starts, so updates carry such fixes.
