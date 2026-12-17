@@ -49,6 +49,12 @@ enabled = true
 cpu_temp = 90          # degrees C
 gpu_temp = 90          # degrees C
 claude_session = 90    # percent of the 5h session limit
+
+[update]
+# Install new versions by itself: an agent installed from GitHub checks the
+# branch it came from every 6 hours and restarts on the new code. A copy
+# installed from a local checkout is never touched.
+auto = true
 """
 
 
@@ -90,6 +96,7 @@ class Config:
     volume: SourceConfig = field(default_factory=lambda: SourceConfig(True, 1.0))
     claude_code: SourceConfig = field(default_factory=lambda: SourceConfig(True, 0.5))
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
+    update_auto: bool = True
 
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
@@ -101,6 +108,7 @@ class Config:
             volume=SourceConfig.from_dict(d.get("volume", {}), 1.0),
             claude_code=SourceConfig.from_dict(d.get("claude_code", {}), 0.5),
             alerts=AlertsConfig.from_dict(d.get("alerts", {})),
+            update_auto=bool(d.get("update", {}).get("auto", True)),
         )
 
     @classmethod

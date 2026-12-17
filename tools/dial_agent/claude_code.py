@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -133,14 +134,22 @@ def claude_settings_path() -> Path:
 
 
 def hook_command() -> str:
-    exe = shutil.which("dial-agent")
+    from .autostart import own_entrypoint
+
+    found = own_entrypoint()
+    exe = str(found) if found else None
     if exe:
         return f'"{exe}" event' if " " in exe else f"{exe} event"
     return f'"{sys.executable}" -m dial_agent event'
 
 
+_OURS = re.compile(r"dial[-_]agent(\.exe)?\"?\s+event\b", re.IGNORECASE)
+
+
 def _is_ours(handler: dict) -> bool:
-    return "dial-agent event" in str(handler.get("command", "")) or "dial_agent event" in str(handler.get("command", ""))
+    # Also `"C:\...\dial-agent.exe" event` on Windows, which a plain substring
+    # check missed: each install there added another set of hooks.
+    return bool(_OURS.search(str(handler.get("command", ""))))
 
 
 def install_hooks(path: Path | None = None, command: str | None = None) -> str:

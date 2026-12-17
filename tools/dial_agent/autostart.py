@@ -13,13 +13,40 @@ from .config import config_dir
 LABEL = "com.m5dial.dial-agent"
 
 
+def receipt_entrypoints(prefix: Path | None = None) -> list[Path]:
+    """The launchers `uv tool install` put on PATH for this install (from the
+    uv-receipt.toml in its environment), e.g. ~/.local/bin/dial-agent."""
+    import tomllib
+
+    try:
+        receipt = tomllib.loads((Path(prefix or sys.prefix) / "uv-receipt.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [Path(e["install-path"]) for e in receipt.get("tool", {}).get("entrypoints", [])
+            if Path(e.get("install-path", "")).stem == "dial-agent"]
+
+
+def own_entrypoint(prefix: Path | None = None, argv0: str | None = None) -> Path | None:
+    """The `dial-agent` command of the install that is running now. Not
+    `which dial-agent`: that is whichever copy comes first on PATH, e.g. a
+    repo's .venv in a dev shell, which then got baked into the login item."""
+    for ep in receipt_entrypoints(prefix):
+        if ep.exists():
+            return ep
+    p = Path(sys.argv[0] if argv0 is None else argv0)
+    if p.stem == "dial-agent":
+        for cand in (p, p.with_name(p.name + ".exe")):
+            if cand.is_file():
+                return cand.absolute()
+    found = shutil.which("dial-agent")
+    return Path(found) if found else None
+
+
 def agent_command() -> list[str]:
     """How to launch this very agent from a login item."""
-    exe = shutil.which("dial-agent")
-    if sys.platform == "win32" and exe:
-        exe = str(Path(exe).resolve())
+    exe = own_entrypoint()
     if exe:
-        return [exe, "run"]
+        return [str(exe), "run"]
     return [sys.executable, "-m", "dial_agent", "run"]
 
 

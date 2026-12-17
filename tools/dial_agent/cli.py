@@ -66,6 +66,13 @@ def cmd_run(args) -> int:
     from .link import run_agent
 
     _setup_logging(args.verbose)
+    if args.after:
+        # Started by an updating agent: let it finish and free the port first.
+        import psutil
+
+        deadline = time.time() + 60
+        while psutil.pid_exists(args.after) and time.time() < deadline:
+            time.sleep(0.2)
     other = other_instance()
     if other:
         log.error("another dial-agent is already running (%s); stop it first "
@@ -82,7 +89,20 @@ def cmd_run(args) -> int:
 
     signal.signal(signal.SIGINT, on_signal)
     signal.signal(signal.SIGTERM, on_signal)
+
+    from .updater import Updater, restart
+
+    updated = threading.Event()
+
+    def on_updated() -> None:
+        updated.set()
+        stop.set()
+
+    updater = Updater(config.update_auto, state, stop, on_updated)
+    threading.Thread(target=updater.run, name="updater", daemon=True).start()
     run_agent(config, state, stop)
+    if updated.is_set():
+        restart(args.verbose, install=updater.pending)
     return 0
 
 
@@ -116,9 +136,65 @@ def cmd_status(args) -> int:  # noqa: ARG001
         if s.get("last_error") and (s.get("last_error_at", 0) > s.get("last_ok", 0)):
             line += f", error: {s['last_error']}"
         print(f"  {line}")
+    print(f"update:  {_update_line(st.get('update') or {})}")
     print(f"config:  {config_path()}")
     print(f"log:     {config_dir() / 'agent.log'}")
     return 0 if running else 1
+
+
+def _update_line(u: dict) -> str:
+    if u.get("mode") == "local":
+        return "off (installed from a local folder)"
+    if u.get("mode") != "git":
+        return "unknown"
+    commit, latest = u.get("commit", "")[:7], (u.get("latest") or "")[:7]
+    line = f"{u.get('ref')} @ {commit}"
+    if u.get("state") in ("installing", "restarting"):
+        line += f", {u['state']} {latest}"
+    elif latest and latest != commit:
+        line += f", {latest} available" + ("" if u.get("auto") else " (auto off: `dial-agent update`)")
+    elif latest:
+        line += ", up to date"
+    line += f", checked {_ago(u.get('checked'))}"
+    if u.get("error"):
+        line += f", {u['error']}"
+    return line
+
+
+def cmd_update(args) -> int:  # noqa: ARG001
+    """Check now and install a newer version. A running agent does it itself
+    (it holds the files and restarts); otherwise it happens here."""
+    from .updater import UpdateError, apply_update, current_install, latest_commit, request_update_now
+
+    inst = current_install()
+    if inst is None:
+        print("installed from a local folder, so it does not update itself. To follow GitHub:\n"
+              "  uv tool install --force git+https://github.com/haydn9000/m5stack-dial-toolkit\n"
+              "  dial-agent install")
+        return 1
+    if other_instance():
+        request_update_now()
+        print("asked the running agent to update; waiting for it...")
+        t0 = time.time()
+        while time.time() - t0 < 120:
+            time.sleep(1)
+            u = (read_state() or {}).get("update") or {}
+            if u.get("state") == "restarting" or (u.get("checked") or 0) >= t0 and u.get("state") == "idle":
+                print(_update_line(u))
+                return 1 if u.get("error") else 0
+        print("no answer from the running agent; see `dial-agent status` and its log")
+        return 1
+    try:
+        latest = latest_commit(inst)
+        if latest == inst.commit:
+            print(f"up to date ({inst.ref} @ {latest[:7]})")
+            return 0
+        apply_update(inst)
+    except UpdateError as e:
+        print(f"update failed: {e}")
+        return 1
+    print(f"updated {inst.ref}: {inst.commit[:7]} -> {latest[:7]}")
+    return 0
 
 
 def cmd_config(args) -> int:  # noqa: ARG001
@@ -193,8 +269,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("run", help="run in the foreground (Ctrl-C to stop)")
     r.add_argument("-v", "--verbose", action="store_true")
+    r.add_argument("--after", type=int, help=argparse.SUPPRESS)  # pid of the agent this one replaces
     r.set_defaults(func=cmd_run)
     sub.add_parser("status", help="what the running agent is doing").set_defaults(func=cmd_status)
+    sub.add_parser("update", help="check GitHub now and install a newer version").set_defaults(func=cmd_update)
     sub.add_parser("config", help="print the config file and its path").set_defaults(func=cmd_config)
     sub.add_parser("install", help="start now and at every login").set_defaults(func=cmd_install)
     sub.add_parser("uninstall", help="remove the login item").set_defaults(func=cmd_uninstall)
