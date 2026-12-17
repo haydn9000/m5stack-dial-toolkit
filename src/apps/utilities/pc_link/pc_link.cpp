@@ -32,6 +32,9 @@ namespace PC_LINK
     AlertData       alert;
     uint16_t        alertVersion = 0;
     uint32_t        alertAtMs = 0;
+    AskData         ask;
+    uint16_t        askVersion = 0;
+    uint32_t        askAtMs = 0;
 
     bool fresh(uint32_t atMs, uint32_t maxAgeMs)
     {
@@ -223,9 +226,35 @@ namespace PC_LINK
         return true;
     }
 
+    /* Copy a JSON string value (no escapes needed: the agent sends ASCII). */
+    static void copyStr(const char* p, char* dst, size_t n)
+    {
+        size_t i = 0;
+        while (*p && *p != '"' && i < n - 1) dst[i++] = *p++;
+        dst[i] = '\0';
+    }
+
+    static bool parseAskJson(const char* json)
+    {
+        const char* p = strstr(json, "\"ask\":\"");
+        if (!p) return false;
+        copyStr(p + 7, ask.text, sizeof(ask.text));
+        ask.project[0] = '\0';
+        p = strstr(json, "\"ap\":\"");
+        if (p) copyStr(p + 6, ask.project, sizeof(ask.project));
+        p = strstr(json, "\"aid\":");
+        ask.id = p ? (uint16_t)atoi(p + 6) : 0;
+        ask.valid = ask.text[0] != '\0';
+        askVersion++;
+        askAtMs = millis();
+        return true;
+    }
+
     static void dispatch(const char* line)
     {
-        if (strstr(line, "\"alert\":"))
+        if (strstr(line, "\"ask\":"))
+            parseAskJson(line);
+        else if (strstr(line, "\"alert\":"))
             parseAlertJson(line);
         else if (strstr(line, "\"cc\":"))
             parseClaudeCodeJson(line);

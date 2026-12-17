@@ -11,6 +11,9 @@
  *   - Turn dial  : reveal the DATE layer (weekday / date / month progress),
  *                  which auto-reverts to the time after a few seconds
  *   - Long press : exit to menu
+ *  A Claude Code permission prompt (GLANCE::askActive) takes the face over:
+ *  turn clockwise = Allow, anticlockwise = Deny, press = send, hold = leave
+ *  it to the terminal.
  */
 #pragma once
 #include "../app.h"
@@ -24,7 +27,8 @@ namespace MOONCAKE
     {
         namespace WATCHFACE
         {
-            enum View_t { TIME = 0, DATE };
+            enum View_t { TIME = 0, DATE, ASK };
+            enum Choice_t { NONE = 0, ALLOW, DENY };
 
             struct Data_t
             {
@@ -33,6 +37,8 @@ namespace MOONCAKE
                 View_t   view        = TIME;
                 uint32_t date_until  = 0;    // millis() deadline to auto-revert to TIME
                 uint32_t turn_lock   = 0;    // millis() until which turns are ignored (one twist = one switch)
+                uint16_t ask_id      = 0;    // the Claude Code permission prompt on screen
+                Choice_t ask_choice  = NONE; // turned to Allow (clockwise) or Deny
 
                 int64_t  last_raw    = 0;    // encoder baseline (half-quad raw counts)
                 int      last_sec    = -1;   // last observed RTC second
@@ -51,6 +57,7 @@ namespace MOONCAKE
 
                 void _render_time(float sec_float);
                 void _render_date();
+                void _render_ask();
 
             public:
                 WATCHFACE::Data_t _data;

@@ -105,7 +105,7 @@ def build_sources(config: Config) -> list[Source]:
     from .claude import ClaudeUsage
     from .sysstats import SysStats
     from .volume import HostVolume
-    from .claude_code import ClaudeCode
+    from .claude_code import ClaudeAsk, ClaudeCode
 
     sources: list[Source] = []
     if config.sysstats.enabled:
@@ -116,4 +116,6 @@ def build_sources(config: Config) -> list[Source]:
         sources.append(HostVolume(config.volume.interval))
     if config.claude_code.enabled:
         sources.append(ClaudeCode(config.claude_code.interval))
+        if config.claude_code.ask:
+            sources.append(ClaudeAsk())
     return sources

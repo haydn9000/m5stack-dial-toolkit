@@ -69,6 +69,18 @@ namespace PC_LINK
         bool valid    = false;
     };
 
+    /* A Claude Code permission prompt relayed by dial-agent
+     * ({"ask":"Bash: git push","aid":7,"ap":"my-project"}, repeated every
+     * 2 s while it is open; "ask":"" when it closes). The dial answers with
+     * sendLine({"answer":"allow","aid":7}). */
+    struct AskData
+    {
+        char     text[48]    = "";
+        char     project[24] = "";
+        uint16_t id          = 0;
+        bool     valid       = false;   // false once closed ("ask":"")
+    };
+
     /* GATT service the senders write to. The BLE Volume app shares the one
      * NimBLE stack and must drop this from the advert while it advertises as
      * a keyboard (and PC_LINK puts it back in setActive(true)). */
@@ -89,6 +101,9 @@ namespace PC_LINK
     extern AlertData       alert;
     extern uint16_t        alertVersion;
     extern uint32_t        alertAtMs;
+    extern AskData         ask;
+    extern uint16_t        askVersion;
+    extern uint32_t        askAtMs;       // millis() of the last ask line (heartbeat)
 
     /* dial-agent is on USB and syncing the volume (a report arrived within
      * the last HOST_LINK_MS; the agent's heartbeat is 5 s). */

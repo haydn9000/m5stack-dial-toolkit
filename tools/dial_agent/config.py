@@ -42,6 +42,9 @@ interval = 1       # seconds between checks for changes made on the computer
 # Show whether Claude Code is working, finished, or waiting for you
 # (needs the hooks from `dial-agent hooks install`, done by `install`).
 enabled = true
+# Put Claude Code's permission prompts on the dial: turn to Allow or Deny,
+# press to answer. The terminal keeps its prompt; whichever answers first wins.
+ask = true
 
 [alerts]
 # The dial beeps and shows a line on the watch face when a reading crosses
@@ -88,13 +91,23 @@ class SourceConfig:
 
 
 @dataclass
+class ClaudeCodeConfig(SourceConfig):
+    ask: bool = True
+
+    @classmethod
+    def from_dict(cls, d: dict, default_interval: float) -> "ClaudeCodeConfig":
+        base = SourceConfig.from_dict(d, default_interval)
+        return cls(enabled=base.enabled, interval=base.interval, ask=bool(d.get("ask", True)))
+
+
+@dataclass
 class Config:
     port: str = "auto"
     ble: bool = True
     claude: SourceConfig = field(default_factory=lambda: SourceConfig(True, 180.0))
     sysstats: SourceConfig = field(default_factory=lambda: SourceConfig(True, 2.0))
     volume: SourceConfig = field(default_factory=lambda: SourceConfig(True, 1.0))
-    claude_code: SourceConfig = field(default_factory=lambda: SourceConfig(True, 0.5))
+    claude_code: ClaudeCodeConfig = field(default_factory=lambda: ClaudeCodeConfig(True, 0.5))
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
     update_auto: bool = True
 
@@ -106,7 +119,7 @@ class Config:
             claude=SourceConfig.from_dict(d.get("claude", {}), 180.0),
             sysstats=SourceConfig.from_dict(d.get("sysstats", {}), 2.0),
             volume=SourceConfig.from_dict(d.get("volume", {}), 1.0),
-            claude_code=SourceConfig.from_dict(d.get("claude_code", {}), 0.5),
+            claude_code=ClaudeCodeConfig.from_dict(d.get("claude_code", {}), 0.5),
             alerts=AlertsConfig.from_dict(d.get("alerts", {})),
             update_auto=bool(d.get("update", {}).get("auto", True)),
         )
