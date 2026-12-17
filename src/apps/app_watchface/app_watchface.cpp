@@ -218,7 +218,7 @@ static void _fmt_mins(char* dst, size_t n, int mins)
 
 /* Text bent along the bottom of the face, just inside the rim ticks: each
  * glyph is drawn upright at twice the size (DejaVu24) into one small reusable
- * sprite (2 KB, kept for the life of the app) and pushed rotated and halved
+ * sprite (2 KB, freed when the watch face closes) and pushed rotated and halved
  * with anti-aliasing onto a circle of radius ARC_R, reading left to right
  * with its top towards the centre. Supersampled like this, 12 px text stays
  * crisp at any angle; drawn at 12 px and rotated it came out jagged or blurred. */
@@ -226,6 +226,16 @@ static const float  ARC_R     = 93.0f;
 static const int    GLYPH     = 32;   // 2x glyph box
 static const uint32_t GLYPH_KEY = 0x0000FF;   // transparent: not a text colour
 static LGFX_Sprite* s_glyph   = nullptr;
+
+static void _arc_free()
+{
+    if (s_glyph)
+    {
+        s_glyph->deleteSprite();
+        delete s_glyph;
+        s_glyph = nullptr;
+    }
+}
 
 static float _arc_width(LGFX_Sprite* c, const char* s)
 {
@@ -498,4 +508,8 @@ void Watchface::onRunning()
     delay(4);
 }
 
-void Watchface::onDestroy() { _log("onDestroy"); }
+void Watchface::onDestroy()
+{
+    _log("onDestroy");
+    _arc_free();   // internal RAM is tight; give the glyph sprite back
+}
