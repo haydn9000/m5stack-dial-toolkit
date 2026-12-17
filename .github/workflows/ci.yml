@@ -1,7 +1,10 @@
 name: ci
 
-# Runs on every push to main and every pull request: the agent's tests on the three
-# operating systems it supports, a lint, the docs-vs-code checks, and a firmware build.
+# Runs on every push to main and every pull request: the agent's tests on Linux and
+# Windows, a lint, the docs-vs-code checks, and a firmware build. macOS is not in the
+# matrix: GitHub's macOS runners queued for 10-20 minutes or dropped the job on most
+# runs in 2026-12, and the agent is developed and used on a Mac, so it is tested there
+# by hand before every pull request anyway.
 on:
   push:
     branches: [main]
@@ -21,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,8 +39,8 @@ jobs:
       # default config in step with the code they describe.
       - name: Tests
         run: uv run pytest -q
-      # The installed command imports every platform backend (wmi/pycaw on Windows,
-      # IOKit on macOS); a broken import shows up here, not on a user's machine.
+      # The installed command imports every platform backend (wmi/pycaw on Windows);
+      # a broken import shows up here, not on a user's machine.
       - name: Smoke-test the command
         run: |
           uv run dial-agent --version

@@ -225,7 +225,7 @@ uv run dial-agent run -v     # agent in the foreground, debug logging
 
 The firmware is built with the espressif32 **6.x** platform (Arduino core 2.0.x), pinned in `platformio.ini`; the 3.x core dropped the legacy drivers it uses.
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the lint and tests on macOS, Windows and Linux, smoke-runs the installed command, and builds the firmware; the built `firmware.bin` is attached to each run as an artifact. [CONTRIBUTING.md](CONTRIBUTING.md) has the house rules, [CHANGELOG.md](CHANGELOG.md) what changed.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the lint and tests on Linux and Windows (macOS is tested by hand: GitHub's Mac runners were too scarce to gate on), smoke-runs the installed command, and builds the firmware; the built `firmware.bin` is attached to each run as an artifact. [CONTRIBUTING.md](CONTRIBUTING.md) has the house rules, [CHANGELOG.md](CHANGELOG.md) what changed.
 
 **Screenshots and remote control**: with `-DDEV_REMOTE_ENABLE` (on by default) the dial takes commands over USB serial:
 
