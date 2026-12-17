@@ -233,7 +233,7 @@ void Timer::onRunning()
     }
 
     /* Keep the boot-in animating even while idle */
-    if (CYBER::booting(millis() - _data.boot_start) && millis() - _data.last_render >= 33)
+    if (CYBER::bootSettling(millis() - _data.boot_start) && millis() - _data.last_render >= 33)
     {
         _data.last_render = millis();
         _render();

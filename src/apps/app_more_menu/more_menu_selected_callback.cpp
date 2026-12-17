@@ -73,6 +73,11 @@ void MoreMenu::_item_selected_callback(uint8_t selectedNum)
         _run_app(new MOONCAKE::USER_APP::SetTime, 0x33B5C4, image_data_icon_rtc);
         return;
     }
+    if (selected_item_tag == "Sounds")
+    {
+        _run_app(new MOONCAKE::USER_APP::SoundsApp, 0xFF9E00, image_data_icon_sound);
+        return;
+    }
     if (selected_item_tag == "Internet Time")
     {
         _run_app(new MOONCAKE::USER_APP::TimeSyncApp, 0x00FF9F, image_data_icon_wifi);

@@ -122,19 +122,19 @@ void GUI_SetBrightness::_draw_center_number(uint8_t brightness)
     CYBER::text(_canvas, "Brightness", 120, 50, CYBER::FONT_LABEL(), lerp_color(COL_AMBER, CYBER::WHITE, 0.3f));
 
     /* Number + "%" centred together as one unit */
-    _canvas->setFont(&fonts::Font7);
+    _canvas->setFont(CYBER::FONT_SEG());
     int nw = _canvas->textWidth(buf);
     _canvas->setFont(CYBER::FONT_VALUE());
     int pw = _canvas->textWidth("%");
     int x0 = 120 - (nw + 4 + pw) / 2;
-    CYBER::text(_canvas, buf, x0, 100, &fonts::Font7, CYBER::WHITE, textdatum_t::middle_left);
+    CYBER::text(_canvas, buf, x0, 100, CYBER::FONT_SEG(), CYBER::WHITE, textdatum_t::middle_left);
     CYBER::text(_canvas, "%", x0 + nw + 4, 122, CYBER::FONT_VALUE(), COL_AMBER, textdatum_t::bottom_left);
 }
 
 
 void GUI_SetBrightness::renderPage(uint8_t brightness)
 {
-    _canvas->fillScreen(CYBER::BG);
+    CYBER::background(_canvas, COL_AMBER);
     _draw_gauge(brightness);
     _draw_sun(brightness);
     _draw_center_number(brightness);

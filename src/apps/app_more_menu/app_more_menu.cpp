@@ -24,11 +24,12 @@ void MoreMenu::_create_menu()
     _data.menu_render_cb->setIconCanvas(&_app_icon);
     /* Icons aligned with tag_list order below (nullptr = no icon) */
     _data.menu_render_cb->setIcons({
-        nullptr,                  // Quit
+        image_data_icon_quit,     // Quit
         image_data_icon_rtc,      // Set Time
         image_data_icon_wifi,     // Internet Time
-        nullptr,                  // Deep Sleep
-        nullptr                   // Power Off
+        image_data_icon_sound,    // Sounds
+        image_data_icon_sleep,    // Deep Sleep
+        image_data_icon_power     // Power Off
     });
 
     _data.menu->init(240, 240);
@@ -54,6 +55,7 @@ void MoreMenu::_create_menu()
         "Quit",
         "Set Time",
         "Internet Time",
+        "Sounds",
         "Deep Sleep",
         "Power Off"
     };

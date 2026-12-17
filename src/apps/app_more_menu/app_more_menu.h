@@ -16,6 +16,7 @@
 
 #include "../app_set_time/app_set_time.h"
 #include "../app_time_sync/app_time_sync.h"
+#include "../app_sounds/app_sounds.h"
 #include "../launcher/launcher_icons/launcher_icons.h"
 
 

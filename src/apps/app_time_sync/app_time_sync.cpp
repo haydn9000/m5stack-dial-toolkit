@@ -242,7 +242,7 @@ void TimeSyncApp::onRunning()
 
     /* Status changes come from the background task, so refresh steadily. */
     if (millis() - _data.last_render >= 250 ||
-        (CYBER::booting(millis() - _data.boot_start) && millis() - _data.last_render >= 33))
+        (CYBER::bootSettling(millis() - _data.boot_start) && millis() - _data.last_render >= 33))
     {
         _data.last_render = millis();
         _render_main();
