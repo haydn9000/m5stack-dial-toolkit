@@ -14,7 +14,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 
 **On the dial**
 
-- **Watch face**: the home screen. A radar second-sweep with a phosphor trail circles the rim, `HH:MM` sits in the centre, and a turn flips to a date layer. Boots straight into it.
+- **Watch face**: the home screen. A radar second-sweep with a phosphor trail circles the rim, `HH:MM` sits in the centre, and a turn flips to a date layer. Under the date, Claude usage at a glance (`Claude 17% · Week 9%`), amber from 80% and red from 95% like phonebox's clock, or "limit 38m" when the session will run out before it resets; it disappears when the agent goes quiet rather than show an old number. Boots straight into it.
 - **Volume knob**: turn to adjust your computer's output volume, press to mute. On USB with the agent running it shows the computer's real level and sets it exactly, in sync with changes made on the computer. Without the agent it works as a Bluetooth HID knob.
 - **Timer, stopwatch, pomodoro**: a countdown with a loud resonant alarm, a centisecond stopwatch, and focus/break cycles with session dots.
 - **Brightness**: 0–100 %, remembered across reboots.

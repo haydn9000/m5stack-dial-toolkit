@@ -11,6 +11,7 @@
 #include "../utilities/glance/glance.h"
 #include "../utilities/cyber_ui/cyber_ui.hpp"
 #include "../utilities/time_sync/time_sync.h"
+#include "../utilities/pc_link/pc_link.h"
 #include <math.h>
 
 
@@ -194,6 +195,69 @@ static void wf_text(LGFX_Sprite* c, const char* t, int y, uint32_t col,
     CYBER::text(c, t, CX, y, font, col);
 }
 
+/* Claude usage, as on the Claude screen: same staleness rule. */
+static const uint32_t USAGE_STALE_MS = 90000;
+
+/* Phonebox's clock status-line colours: quiet below 80%, amber from 80%,
+ * red from 95%. */
+static uint32_t _usage_col(float pct)
+{
+    if (pct >= 95.0f) return CYBER::RED;
+    if (pct >= 80.0f) return CYBER::AMBER;
+    return CYBER::SLATE;
+}
+
+static void _fmt_mins(char* dst, size_t n, int mins)
+{
+    if (mins < 0) mins = 0;
+    int d = mins / 1440, h = (mins % 1440) / 60, m = mins % 60;
+    if (d > 0)      snprintf(dst, n, "%dd %dh", d, h);
+    else if (h > 0) snprintf(dst, n, "%dh %02dm", h, m);
+    else            snprintf(dst, n, "%dm", m);
+}
+
+/* One line under the date: "Claude 26%  ·  Week 7%", or the pace warning
+ * ("limit in 38m", amber) in place of the weekly figure when the session
+ * limit lands before the reset. Only while the reading is fresh — a clock
+ * must never show an old number as if it were current. Returns false when
+ * there is nothing to show, so the caller keeps the seconds there. */
+static bool wf_usage(LGFX_Sprite* c, int y)
+{
+    const PC_LINK::ClaudeUsageData& u = PC_LINK::claudeUsage;
+    if (!u.valid || !PC_LINK::fresh(PC_LINK::claudeUsageAtMs, USAGE_STALE_MS))
+        return false;
+
+    char a[24], b[32], t[16];
+    snprintf(a, sizeof(a), "Claude %d%%", (int)lroundf(u.session_pct));
+    uint32_t ca = _usage_col(u.session_pct), cb;
+    if (u.session_limit_mins >= 0)
+    {
+        _fmt_mins(t, sizeof(t), u.session_limit_mins);
+        snprintf(b, sizeof(b), "limit in %s", t);
+        cb = CYBER::AMBER;
+    }
+    else
+    {
+        snprintf(b, sizeof(b), "Week %d%%", (int)lroundf(u.weekly_pct));
+        cb = _usage_col(u.weekly_pct);
+    }
+
+    /* About 170 px of the round face are clear at this height. */
+    const int GAP = 14;
+    c->setFont(CYBER::FONT_SMALL());
+    int wa = c->textWidth(a), wb = c->textWidth(b);
+    if (wa + GAP + wb > 166 && u.session_limit_mins >= 0)
+    {
+        snprintf(b, sizeof(b), "limit %s", t);
+        wb = c->textWidth(b);
+    }
+    int x0 = CX - (wa + GAP + wb) / 2;
+    CYBER::text(c, a, x0, y, CYBER::FONT_SMALL(), ca, textdatum_t::middle_left);
+    c->fillCircle(x0 + wa + GAP / 2, y, 1, CYBER::blend(CYBER::SLATE, CYBER::BG, 0.6f));
+    CYBER::text(c, b, x0 + wa + GAP, y, CYBER::FONT_SMALL(), cb, textdatum_t::middle_left);
+    return true;
+}
+
 
 /* ---- views ---- */
 
@@ -240,15 +304,19 @@ void Watchface::_render_time(float sec_float)
     CYBER::scrambleTime(shown, big, bootMs);
     CYBER::bigTime(c, shown, CYBER::WHITE);
 
-    /* Weekday + date, then the quiet seconds numeral at the bottom. */
+    /* Weekday + date, then Claude usage at the bottom (the sweep already
+     * shows the seconds); the quiet seconds numeral when there is none. */
     char date[20];
     snprintf(date, sizeof(date), "%s %d %s",
              dow_name(_data.now.tm_wday), _data.now.tm_mday, mon_name(_data.now.tm_mon));
     wf_text(c, date, 164, CYBER::blend(accent, CYBER::WHITE, 0.45f), CYBER::FONT_LABEL());
 
-    char secs[4];
-    snprintf(secs, sizeof(secs), "%02d", _data.now.tm_sec);
-    wf_text(c, secs, 190, CYBER::SLATE, CYBER::FONT_LABEL());
+    if (!wf_usage(c, 190))
+    {
+        char secs[4];
+        snprintf(secs, sizeof(secs), "%02d", _data.now.tm_sec);
+        wf_text(c, secs, 190, CYBER::SLATE, CYBER::FONT_LABEL());
+    }
 
     _canvas_update();
 }
