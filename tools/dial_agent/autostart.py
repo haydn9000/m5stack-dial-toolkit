@@ -13,13 +13,40 @@ from .config import config_dir
 LABEL = "com.m5dial.dial-agent"
 
 
+def receipt_entrypoints(prefix: Path | None = None) -> list[Path]:
+    """The launchers `uv tool install` put on PATH for this install (from the
+    uv-receipt.toml in its environment), e.g. ~/.local/bin/dial-agent."""
+    import tomllib
+
+    try:
+        receipt = tomllib.loads((Path(prefix or sys.prefix) / "uv-receipt.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [Path(e["install-path"]) for e in receipt.get("tool", {}).get("entrypoints", [])
+            if Path(e.get("install-path", "")).stem == "dial-agent"]
+
+
+def own_entrypoint(prefix: Path | None = None, argv0: str | None = None) -> Path | None:
+    """The `dial-agent` command of the install that is running now. Not
+    `which dial-agent`: that is whichever copy comes first on PATH, e.g. a
+    repo's .venv in a dev shell, which then got baked into the login item."""
+    for ep in receipt_entrypoints(prefix):
+        if ep.exists():
+            return ep
+    p = Path(sys.argv[0] if argv0 is None else argv0)
+    if p.stem == "dial-agent":
+        for cand in (p, p.with_name(p.name + ".exe")):
+            if cand.is_file():
+                return cand.absolute()
+    found = shutil.which("dial-agent")
+    return Path(found) if found else None
+
+
 def agent_command() -> list[str]:
     """How to launch this very agent from a login item."""
-    exe = shutil.which("dial-agent")
-    if sys.platform == "win32" and exe:
-        exe = str(Path(exe).resolve())
+    exe = own_entrypoint()
     if exe:
-        return [exe, "run"]
+        return [str(exe), "run"]
     return [sys.executable, "-m", "dial_agent", "run"]
 
 
@@ -105,10 +132,42 @@ def _install_windows() -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     cmd = agent_command()
     path.write_text(_vbs(cmd))
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    subprocess.Popen(cmd, creationflags=flags, close_fds=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    start_detached(cmd)
     return f"startup item installed at {path} (started now; runs at every login)"
+
+
+def start_detached(cmd: list[str]) -> bool:
+    """Windows: start `cmd` hidden and independent of this process. A plain
+    child is in the job of the terminal `dial-agent install` ran in (and of
+    uv's launcher), and was killed with it some time later, silently.
+    WMI creates the process from its own host, outside any job."""
+    import logging
+
+    log = logging.getLogger("dial-agent")
+    try:
+        import pythoncom
+        import wmi
+
+        pythoncom.CoInitialize()
+        c = wmi.WMI()
+        startup = c.Win32_ProcessStartup.new(ShowWindow=0)  # SW_HIDE
+        pid, rv = c.Win32_Process.Create(CommandLine=subprocess.list2cmdline(cmd),
+                                         ProcessStartupInformation=startup)
+        if rv == 0:
+            return True
+        log.info("WMI could not start %s (code %s)", cmd[0], rv)
+    except Exception as e:  # noqa: BLE001
+        log.info("WMI start failed (%s); starting %s directly", e, cmd[0])
+    base = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+            | subprocess.CREATE_NO_WINDOW)
+    for flags in (base | subprocess.CREATE_BREAKAWAY_FROM_JOB, base):
+        try:
+            subprocess.Popen(cmd, creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except OSError as e:
+            log.info("starting %s with flags %#x failed: %s", cmd[0], flags, e)
+    return False
 
 
 def _uninstall_windows() -> str:

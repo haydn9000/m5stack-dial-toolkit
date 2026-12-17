@@ -73,11 +73,11 @@ pio run --target upload
 **2. Install the agent and have it start at login:**
 
 ```bash
-uv tool install .
+uv tool install git+https://github.com/haydn9000/m5stack-dial-toolkit
 dial-agent install
 ```
 
-That's it. The agent is now running and will come back at every login. Open **Claude** or **PC stats** on the dial and the figures appear.
+That's it. The agent is now running and will come back at every login. Open **Claude** or **PC stats** on the dial and the figures appear. Installed from GitHub like this, it also keeps itself up to date (see [Updates](#updates)).
 
 The **volume knob** needs nothing extra while the agent is running on USB: open Volume on the dial and it shows "USB  in sync". Away from the cable, pair it as a Bluetooth keyboard instead: open the Volume app and connect to `M5Dial Volume` from your computer's Bluetooth settings.
 
@@ -90,6 +90,7 @@ The **volume knob** needs nothing extra while the agent is running on USB: open 
 | `dial-agent install` | Start now and at every login (launchd on macOS, Startup folder on Windows, systemd user unit on Linux), and install the Claude Code hooks. |
 | `dial-agent uninstall` | Remove the login item. |
 | `dial-agent status` | Which link is up, which port, when each source last succeeded, and any error. |
+| `dial-agent update` | Check GitHub now and install a newer version (the running agent restarts on it). |
 | `dial-agent run` | Run in the foreground with logs (`-v` for debug). Ctrl-C stops it. |
 | `dial-agent config` | Print the config file and its path. |
 | `dial-agent pause` / `resume` | Release the dial's serial port (for flashing or `dial_remote.py`) and take it back. |
@@ -134,9 +135,18 @@ interval = 1       # seconds between checks for changes made on the computer
 cpu_temp = 90          # degrees C; 0 switches an alert off
 gpu_temp = 90
 claude_session = 90    # percent of the 5 h session limit
+
+[update]
+auto = true            # install new versions from GitHub by itself
 ```
 
 Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial-agent run`). The log lives next to the config as `agent.log`.
+
+### Updates
+
+Like phonebox, the agent updates itself. One installed from GitHub (`uv tool install git+https://…`) remembers the branch and commit it was built from; a minute after it starts and then every 6 hours (15 minutes after a failed check) it asks GitHub for that branch's newest commit. When `main` has moved on, it reinstalls with `uv tool install --force` and restarts on the new code, so merged changes reach every computer within hours without touching it. `dial-agent status` shows the commit it runs and when it last checked; `dial-agent update` checks right away; `auto = false` under `[update]` keeps it to reporting.
+
+A copy installed from a local checkout (`uv tool install .`) or run with `uv run` is a development copy and never updates itself. To switch one to GitHub: `uv tool install --force git+https://github.com/haydn9000/m5stack-dial-toolkit` and `dial-agent install`.
 
 ### Data sources
 
@@ -149,7 +159,7 @@ Restart the agent after editing (`dial-agent install` again, or Ctrl-C and `dial
 ### Troubleshooting
 
 - **"Waiting for data" on the dial**: run `dial-agent status`. `link: searching` means no port with Espressif's vendor id was found: check the cable carries data, and on Windows that the USB serial driver installed. `claude … error: …` means the API poll failed; the message says why (no login, token rejected, no network).
-- **Weekly usage shows 0% but Claude Code's `/usage` shows a number**: the agent is an old copy. `dial-agent status` prints the running copy's path; after `git pull`, run `uv tool install . --force` and `dial-agent install` again, which restarts the login item on the new code.
+- **Weekly usage shows 0% but Claude Code's `/usage` shows a number**: the agent is an old copy. `dial-agent status` shows the commit it runs; `dial-agent update` brings a GitHub install up to date. A copy installed from a checkout needs `git pull`, `uv tool install . --force` and `dial-agent install` again, which restarts the login item on the new code.
 - **"another dial-agent is already running"**: only one agent can hold the dial's port, so `dial-agent run` refuses to start next to the login item. `dial-agent uninstall` stops that one, or use `dial-agent install` to restart it after an upgrade.
 - **Flashing fails with "port busy"**: `dial-agent pause`, flash, `dial-agent resume`. (`tools/dial_remote.py` pauses and resumes the agent by itself.)
 - **BLE never connects**: the dial only advertises for the agent while Claude Usage or PC Stats is open, and not while the Volume app is open, which uses the same radio as a keyboard.

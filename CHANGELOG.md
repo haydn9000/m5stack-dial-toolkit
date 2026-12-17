@@ -1,9 +1,23 @@
 # Changelog
 
 The agent's version is in `pyproject.toml`; `dial-agent --version` prints the installed one.
-Upgrade with `uv tool install . --force` and `dial-agent install`.
+An agent installed from GitHub updates itself; a copy installed from a checkout upgrades with
+`uv tool install . --force` and `dial-agent install`.
 
 ## Unreleased
+
+- The agent updates itself like phonebox: installed from GitHub (`uv tool install git+https://...`),
+  it checks its branch every 6 hours, reinstalls with uv when a newer commit lands and restarts on it.
+  `dial-agent update` checks now, `status` shows the commit and last check, `[update] auto = false`
+  turns it off. Copies installed from a local checkout are left alone.
+- `dial-agent install` wrote whichever `dial-agent` came first on `PATH` into the login item and the
+  Claude Code hooks, e.g. a repo's `.venv` from a dev shell; it now uses the running install's own
+  command.
+- On Windows every `dial-agent install` added another set of Claude Code hooks instead of replacing
+  them (the old ones were not recognised as the agent's), so each event ran the hook several times.
+- On Windows the agent that `dial-agent install` starts right away could die silently a little later:
+  it was a child of the terminal's job. It is now started through WMI, outside any job (the update
+  helper too).
 
 - CI on GitHub Actions: the agent's tests and lint on macOS, Windows and Linux, a smoke run of the
   installed command, the docs-vs-code checks, and a PlatformIO firmware build whose binaries are kept as

@@ -61,3 +61,15 @@ def test_hooks_install_is_idempotent_and_keeps_other_hooks(tmp_path: Path):
     cc.uninstall_hooks(path)
     s = json.loads(path.read_text())
     assert s["hooks"] == {"Stop": [{"hooks": [{"type": "command", "command": "say done"}]}]}
+
+
+def test_windows_hooks_are_replaced_not_added(tmp_path: Path):
+    path = tmp_path / "settings.json"
+    for cmd in (r"C:\repo\.venv\Scripts\dial-agent.EXE event",
+                r"C:\Users\me\.local\bin\dial-agent.exe event",
+                r'"C:\Users\Jo Doe\.local\bin\dial-agent.exe" event'):
+        cc.install_hooks(path, command=cmd)
+    s = json.loads(path.read_text())
+    assert [g["hooks"][0]["command"] for g in s["hooks"]["Stop"]] == [
+        r'"C:\Users\Jo Doe\.local\bin\dial-agent.exe" event']
+    assert not cc._is_ours({"command": "dial-agent-events-logger"})
