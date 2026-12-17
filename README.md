@@ -14,7 +14,7 @@ PlatformIO + Arduino firmware for the M5Dial v1.1 (ESP32-S3, 240×240 round disp
 
 **On the dial**
 
-- **Watch face**: the home screen. A radar second-sweep with a phosphor trail circles the rim, `HH:MM` sits in the centre, and a turn flips to a date layer. Claude usage curves along the bottom of the face (`Claude 17% · Week 9%`), amber from 80% and red from 95% like phonebox's clock, or "limit in 38m" when the session will run out before it resets; it disappears when the agent goes quiet rather than show an old number. Boots straight into it.
+- **Watch face**: the home screen. A radar second-sweep with a phosphor trail circles the rim, `HH:MM` sits in the centre, and a turn flips to a date layer. Claude usage reads from across the desk: the 5-hour session fills a ring on the rim and the weekly limit a thinner ring inside it, Claude coral normally, amber from 80% and red from 95%, with the session % under the date (and the time left at the current pace, in amber, when the limit will land before the reset). The rings disappear when the agent goes quiet rather than show an old number. Boots straight into it.
 - **Volume knob**: turn to adjust your computer's output volume, press to mute. On USB with the agent running it shows the computer's real level and sets it exactly, in sync with changes made on the computer. Without the agent it works as a Bluetooth HID knob.
 - **Timer, stopwatch, pomodoro**: a countdown with a loud resonant alarm, a centisecond stopwatch, and focus/break cycles with session dots.
 - **Brightness**: 0–100 %, remembered across reboots.
@@ -274,4 +274,4 @@ Anything that speaks this can feed the dial; the agent is just the batteries-inc
 
 ## Credits
 
-Based on M5Stack's [M5Dial-UserDemo](https://github.com/m5stack/M5Dial-UserDemo) and the [MOONCAKE](https://github.com/Forairaaaaa/mooncake) app framework by Forairaaaaa. Launcher icons are [Tabler Icons](https://tabler.io/icons) (MIT). The host-agent model takes after [phonebox](https://github.com/ersinkoc/phonebox).
+Based on M5Stack's [M5Dial-UserDemo](https://github.com/m5stack/M5Dial-UserDemo) and the [MOONCAKE](https://github.com/Forairaaaaa/mooncake) app framework by Forairaaaaa. Launcher icons are [Tabler Icons](https://tabler.io/icons) (MIT). Text is set in [Inter](https://rsms.me/inter/) (SIL Open Font License, `tools/font_src/inter/OFL.txt`), converted to smooth fonts by `tools/gen_vlw_fonts.py`. The host-agent model takes after [phonebox](https://github.com/ersinkoc/phonebox).

@@ -6,9 +6,13 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
-- Watch face: Claude usage curved along the bottom of the face ("Claude 17% · Week 9%"), amber from
-  80% and red from 95%, or the pace warning ("limit in 38m") when the session limit lands before the
-  reset. Shown only while the reading is fresh.
+- Smooth (anti-aliased) Inter SemiBold replaces the pixel fonts in every app, sized for reading at desk
+  distance (12/15/18/24 px), with the middle dot and degree sign. `tools/gen_vlw_fonts.py` converts
+  the font.
+- Watch face: Claude usage as two rings (the 5-hour session on the rim, the weekly limit inside it),
+  coral, amber from 80% and red from 95%, plus the session % under the date and the time left at the
+  current pace when the limit lands before the reset. Shown only while the reading is fresh. The
+  seconds sit beside the time.
 - On Windows the agent restarted after a self-update showed a console window, and closing it stopped
   the agent. It now starts with a hidden console, like the login item.
 - Claude Code status never reached the dial on Windows: Claude Code runs hooks through bash there,

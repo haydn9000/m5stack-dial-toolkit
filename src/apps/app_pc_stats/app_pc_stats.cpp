@@ -114,14 +114,14 @@ static void _draw_no_data_panel(LGFX_Sprite* c)
 {
     _chip_glyph(c, 120, 62, 26, CYBER::CYAN);
 
-    CYBER::text(c, "PC stats", 120, 102, &fonts::Font4, CYBER::WHITE);
+    CYBER::text(c, "PC stats", 120, 102, CYBER::FONT_VALUE(), CYBER::WHITE);
     CYBER::text(c, "waiting for data...", 120, 128, CYBER::FONT_SMALL(), CYBER::blend(CYBER::CYAN, CYBER::WHITE, 0.4f));
 
     c->drawFastHLine(60, 146, 120, CYBER::blend(CYBER::CYAN, CYBER::BG, 0.35f));
 
-    CYBER::text(c, "Run dial-agent on your PC", 120, 162, &fonts::Font2, CYBER::SLATE);
-    CYBER::text(c, "USB or BLE  M5DIAL-001", 120, 180, &fonts::Font2, CYBER::SLATE);
-    CYBER::text(c, PC_LINK::bleAddress(), 120, 198, &fonts::Font0, CYBER::DIMTEXT);
+    CYBER::text(c, "Run dial-agent on your PC", 120, 162, CYBER::FONT_SMALL(), CYBER::SLATE);
+    CYBER::text(c, "USB or BLE  M5DIAL-001", 120, 180, CYBER::FONT_SMALL(), CYBER::SLATE);
+    CYBER::text(c, PC_LINK::bleAddress(), 120, 198, CYBER::FONT_SMALL(), CYBER::DIMTEXT);
 }
 
 void PcStats::_render()
