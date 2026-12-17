@@ -6,6 +6,10 @@ An agent installed from GitHub updates itself; a copy installed from a checkout 
 
 ## Unreleased
 
+- Claude Code status never reached the dial on Windows: Claude Code runs hooks through bash there,
+  which ate the backslashes of the hook's `C:\Users\...\dial-agent.exe` path. Hooks now use a quoted
+  forward-slash path, and the agent rewrites outdated hooks when it starts, so updates carry such fixes.
+
 - The agent updates itself like phonebox: installed from GitHub (`uv tool install git+https://...`),
   it checks its branch every 6 hours, reinstalls with uv when a newer commit lands and restarts on it.
   `dial-agent update` checks now, `status` shows the commit and last check, `[update] auto = false`

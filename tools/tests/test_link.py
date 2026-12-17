@@ -42,7 +42,7 @@ def test_candidates_filter_on_espressif_vid_and_prefer_cu():
 
 
 def test_pinned_port_skips_discovery():
-    assert link.candidate_ports([], pinned="COM9") == ["COM9"]
+    assert link.candidate_ports([], pinned="COM3") == ["COM3"]
 
 
 def test_handshake_parses_reply():

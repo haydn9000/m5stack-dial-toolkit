@@ -80,6 +80,13 @@ def cmd_run(args) -> int:
         return 2
     config = load_config()
     log.info("dial-agent %s starting (config: %s)", __version__, config_path())
+    try:
+        from .claude_code import refresh_hooks
+
+        if refresh_hooks():
+            log.info("Claude Code hooks updated to this install's command")
+    except Exception as e:  # noqa: BLE001
+        log.warning("could not check the Claude Code hooks: %s", e)
     state = StateWriter()
     stop = threading.Event()
 

@@ -133,14 +133,24 @@ def claude_settings_path() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude")) / "settings.json"
 
 
+def shell_path(path: str, windows: bool | None = None) -> str:
+    """A program path for a hook command. Claude Code runs hooks through bash
+    on Windows too (Git Bash), which eats the backslashes of an unquoted
+    C:\\Users\\... path ("C:Users<you>.localbin...: command not found"), so
+    there: forward slashes, quoted, which cmd and PowerShell accept as well."""
+    windows = sys.platform == "win32" if windows is None else windows
+    if windows:
+        return '"' + path.replace("\\", "/") + '"'
+    return f'"{path}"' if " " in path else path
+
+
 def hook_command() -> str:
     from .autostart import own_entrypoint
 
     found = own_entrypoint()
-    exe = str(found) if found else None
-    if exe:
-        return f'"{exe}" event' if " " in exe else f"{exe} event"
-    return f'"{sys.executable}" -m dial_agent event'
+    if found:
+        return f"{shell_path(str(found))} event"
+    return f"{shell_path(sys.executable)} -m dial_agent event"
 
 
 _OURS = re.compile(r"dial[-_]agent(\.exe)?\"?\s+event\b", re.IGNORECASE)
@@ -169,6 +179,24 @@ def install_hooks(path: Path | None = None, command: str | None = None) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     return f"Claude Code hooks installed in {path} ({', '.join(HOOK_EVENTS)})"
+
+
+def refresh_hooks(path: Path | None = None, command: str | None = None) -> bool:
+    """Rewrite installed hooks whose command is out of date (another install
+    path, or a fix to the command's form), so an update carries hook fixes
+    too. Does nothing when the hooks are not installed. True if rewritten."""
+    path = path or claude_settings_path()
+    command = command or hook_command()
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except (OSError, json.JSONDecodeError):
+        return False
+    ours = [h.get("command") for groups in (settings.get("hooks") or {}).values()
+            for g in groups for h in g.get("hooks", []) if _is_ours(h)]
+    if not ours or (set(ours) == {command} and len(ours) == len(HOOK_EVENTS)):
+        return False
+    install_hooks(path, command)
+    return True
 
 
 def uninstall_hooks(path: Path | None = None) -> str:
