@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Drive an M5Dial running a -DDEV_REMOTE_ENABLE build over USB serial.
 
-    python tools/dial_remote.py COM9 shot out.png       # screenshot
-    python tools/dial_remote.py COM9 turn 3             # 3 detents clockwise
-    python tools/dial_remote.py COM9 press 100          # short press
-    python tools/dial_remote.py COM9 press 900          # long press (exit app)
-    python tools/dial_remote.py COM9 mem                # free internal heap
-    python tools/dial_remote.py COM9 ble                # NimBLE: connections, advertising
-    python tools/dial_remote.py COM9 "turn 2" "listen 1"  # show what the dial sends back
-    python tools/dial_remote.py COM9 "turn 2" "press 100" "shot a.png"
+    python tools/dial_remote.py PORT shot out.png       # screenshot
+    python tools/dial_remote.py PORT turn 3             # 3 detents clockwise
+    python tools/dial_remote.py PORT press 100          # short press
+    python tools/dial_remote.py PORT press 900          # long press (exit app)
+    python tools/dial_remote.py PORT mem                # free internal heap
+    python tools/dial_remote.py PORT ble                # NimBLE: connections, advertising
+    python tools/dial_remote.py PORT "turn 2" "listen 1"  # show what the dial sends back
+    python tools/dial_remote.py PORT "turn 2" "press 100" "shot a.png"
 
 Several commands run in order on one connection; each non-shot command is
 followed by a short settle delay so the UI can react before the next one.

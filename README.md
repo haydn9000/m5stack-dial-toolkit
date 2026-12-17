@@ -113,7 +113,7 @@ The link is two-way: the dial sends `{"setvol":N}` and `{"setmute":0|1}` back ov
 | Windows | `%APPDATA%\dial-agent\config.toml` |
 
 ```toml
-port = "auto"      # or a fixed port such as "COM9" / "/dev/cu.usbmodem1234"
+port = "auto"      # or a fixed port such as "COM3" / "/dev/cu.usbmodem1234"
 ble = true         # fall back to Bluetooth LE when no USB dial is found
 
 [claude]

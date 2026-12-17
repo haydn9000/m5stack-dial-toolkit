@@ -73,3 +73,24 @@ def test_windows_hooks_are_replaced_not_added(tmp_path: Path):
     assert [g["hooks"][0]["command"] for g in s["hooks"]["Stop"]] == [
         r'"C:\Users\Jo Doe\.local\bin\dial-agent.exe" event']
     assert not cc._is_ours({"command": "dial-agent-events-logger"})
+
+
+def test_windows_hook_command_survives_bash():
+    # Claude Code runs hooks through bash on Windows; backslashes would vanish.
+    assert cc.shell_path(r"C:\Users\me\.local\bin\dial-agent.exe", windows=True) == \
+        '"C:/Users/me/.local/bin/dial-agent.exe"'
+    assert cc.shell_path("/usr/local/bin/dial-agent", windows=False) == "/usr/local/bin/dial-agent"
+    assert cc._is_ours({"command": '"C:/Users/me/.local/bin/dial-agent.exe" event'})
+
+
+def test_refresh_rewrites_stale_hooks_only(tmp_path: Path):
+    path = tmp_path / "settings.json"
+    assert cc.refresh_hooks(path, command="new event") is False          # not installed: leave alone
+    path.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say"}]}]}}))
+    assert cc.refresh_hooks(path, command='"C:/x/dial-agent.exe" event') is False
+    cc.install_hooks(path, command=r"C:\x\dial-agent.exe event")
+    assert cc.refresh_hooks(path, command='"C:/x/dial-agent.exe" event') is True
+    assert cc.refresh_hooks(path, command='"C:/x/dial-agent.exe" event') is False
+    s = json.loads(path.read_text())
+    assert [h["command"] for g in s["hooks"]["Stop"] for h in g["hooks"]] == \
+        ["say", '"C:/x/dial-agent.exe" event']

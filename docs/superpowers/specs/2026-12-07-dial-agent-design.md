@@ -3,8 +3,8 @@
 ## Intent
 
 Today the Claude Usage and PC Stats apps each need their own Python script
-started by hand with a port argument (`claude_sender.py COM9`,
-`sysstat_sender.py COM9`). The [phonebox](https://github.com/ersinkoc/phonebox)
+started by hand with a port argument (`claude_sender.py PORT`,
+`sysstat_sender.py PORT`). The [phonebox](https://github.com/ersinkoc/phonebox)
 project shows the model we want instead: a small agent on the computer that
 starts at login, finds the device by itself, reconnects when it is unplugged,
 and feeds every screen at once, so switching apps on the dial "just works".

@@ -11,8 +11,8 @@ def test_default_config_text_parses_to_defaults():
 
 
 def test_partial_config_fills_defaults():
-    c = Config.from_toml('port = "COM9"\n[sysstats]\ninterval = 5\n')
-    assert c.port == "COM9"
+    c = Config.from_toml('port = "COM3"\n[sysstats]\ninterval = 5\n')
+    assert c.port == "COM3"
     assert c.ble is True
     assert c.sysstats.interval == 5 and c.sysstats.enabled
     assert c.claude.interval == 180
