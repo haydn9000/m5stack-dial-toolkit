@@ -132,10 +132,42 @@ def _install_windows() -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     cmd = agent_command()
     path.write_text(_vbs(cmd))
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    subprocess.Popen(cmd, creationflags=flags, close_fds=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    start_detached(cmd)
     return f"startup item installed at {path} (started now; runs at every login)"
+
+
+def start_detached(cmd: list[str]) -> bool:
+    """Windows: start `cmd` hidden and independent of this process. A plain
+    child is in the job of the terminal `dial-agent install` ran in (and of
+    uv's launcher), and was killed with it some time later, silently.
+    WMI creates the process from its own host, outside any job."""
+    import logging
+
+    log = logging.getLogger("dial-agent")
+    try:
+        import pythoncom
+        import wmi
+
+        pythoncom.CoInitialize()
+        c = wmi.WMI()
+        startup = c.Win32_ProcessStartup.new(ShowWindow=0)  # SW_HIDE
+        pid, rv = c.Win32_Process.Create(CommandLine=subprocess.list2cmdline(cmd),
+                                         ProcessStartupInformation=startup)
+        if rv == 0:
+            return True
+        log.info("WMI could not start %s (code %s)", cmd[0], rv)
+    except Exception as e:  # noqa: BLE001
+        log.info("WMI start failed (%s); starting %s directly", e, cmd[0])
+    base = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+            | subprocess.CREATE_NO_WINDOW)
+    for flags in (base | subprocess.CREATE_BREAKAWAY_FROM_JOB, base):
+        try:
+            subprocess.Popen(cmd, creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except OSError as e:
+            log.info("starting %s with flags %#x failed: %s", cmd[0], flags, e)
+    return False
 
 
 def _uninstall_windows() -> str:

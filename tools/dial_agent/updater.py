@@ -31,7 +31,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import __version__
-from .autostart import own_entrypoint
+from .autostart import own_entrypoint, start_detached
 from .config import config_dir
 
 log = logging.getLogger("dial-agent")
@@ -307,20 +307,6 @@ def _check_uv(install: Install) -> None:  # noqa: ARG001
         raise UpdateError("uv not found")
 
 
-def _spawn_detached(cmd: list[str]) -> bool:
-    base = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            | subprocess.CREATE_NO_WINDOW)
-    # uv's launcher may run the agent in a job that dies with it; break away.
-    for flags in (base | subprocess.CREATE_BREAKAWAY_FROM_JOB, base):
-        try:
-            subprocess.Popen(cmd, creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
-        except OSError as e:
-            log.info("starting %s with flags %#x failed: %s", cmd[0], flags, e)
-    return False
-
-
 def restart(verbose: bool = False, install: Install | None = None) -> None:
     """Start the agent again on the new code. POSIX: exec in place, so the
     pid launchd / systemd watch stays the same. Windows: the helper installs
@@ -332,7 +318,7 @@ def restart(verbose: bool = False, install: Install | None = None) -> None:
     if sys.platform != "win32":
         os.execv(cmd[0], cmd)
     if install is None:
-        ok = _spawn_detached(cmd + ["--after", str(os.getpid())])
+        ok = start_detached(cmd + ["--after", str(os.getpid())])
     else:
         import psutil
 
@@ -348,6 +334,6 @@ def restart(verbose: bool = False, install: Install | None = None) -> None:
         script.write_text(HELPER, encoding="utf-8")
         args = {"wait": wait, "uv": _uv_command(uv, install), "agent": cmd,
                 "log": str(config_dir() / "update.log"), "result": str(result_path())}
-        ok = _spawn_detached([_base_python(), "-I", str(script), json.dumps(args)])
+        ok = start_detached([_base_python(), "-I", str(script), json.dumps(args)])
     if not ok:
         log.error("could not restart the agent; it starts again at the next login")
